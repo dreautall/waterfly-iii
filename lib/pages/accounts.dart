@@ -145,9 +145,9 @@ class _AccountDetailsState extends State<AccountDetails>
     try {
       final FireflyIii api = context.read<FireflyService>().api;
 
-      final int pageKey = (_pagingState.keys?.last ?? 0) + 1;
+      final int pageKey = (_pagingState.keys.last) + 1;
       log.finest(
-        "Getting page $pageKey (${_pagingState.pages?.length} pages loaded)",
+        "Getting page $pageKey (${_pagingState.pages.length} pages loaded)",
       );
 
       final Response<AccountArray> respAccounts = await api.v1AccountsGet(
@@ -162,8 +162,8 @@ class _AccountDetailsState extends State<AccountDetails>
       if (mounted) {
         setState(() {
           _pagingState = _pagingState.copyWith(
-            pages: <List<AccountRead>>[...?_pagingState.pages, accountList],
-            keys: <int>[...?_pagingState.keys, pageKey],
+            pages: <List<AccountRead>>[..._pagingState.pages, accountList],
+            keys: <int>[..._pagingState.keys, pageKey],
             hasNextPage: !isLastPage,
             isLoading: false,
             error: null,

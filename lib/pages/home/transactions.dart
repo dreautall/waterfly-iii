@@ -205,9 +205,9 @@ class _HomeTransactionsState extends State<HomeTransactions>
     try {
       late TransStockRead stockResponse;
 
-      final int pageKey = (_pagingState.keys?.last ?? 0) + 1;
+      final int pageKey = (_pagingState.keys.last) + 1;
       log.finest(
-        "Getting page $pageKey (${_pagingState.pages?.length} pages loaded)",
+        "Getting page $pageKey (${_pagingState.pages.length} pages loaded)",
       );
 
       if (widget.filters != null) {
@@ -388,10 +388,10 @@ class _HomeTransactionsState extends State<HomeTransactions>
         setState(() {
           _pagingState = _pagingState.copyWith(
             pages: <List<TransactionRead>>[
-              ...?_pagingState.pages,
+              ..._pagingState.pages,
               transactionList,
             ],
-            keys: <int>[...?_pagingState.keys, pageKey],
+            keys: <int>[..._pagingState.keys, pageKey],
             hasNextPage: !isLastPage,
             isLoading: false,
             error: null,

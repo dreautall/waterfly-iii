@@ -80,9 +80,9 @@ class _HomePiggybankState extends State<HomePiggybank>
           .read<FireflyService>()
           .defaultCurrency;
 
-      final int pageKey = (_pagingState.keys?.last ?? 0) + 1;
+      final int pageKey = (_pagingState.keys.last) + 1;
       log.finest(
-        "Getting page $pageKey (${_pagingState.pages?.length} pages loaded)",
+        "Getting page $pageKey (${_pagingState.pages.length} pages loaded)",
       );
 
       final Response<PiggyBankArray> respPiggies = await api.v1PiggyBanksGet(
@@ -101,8 +101,8 @@ class _HomePiggybankState extends State<HomePiggybank>
       if (mounted) {
         setState(() {
           _pagingState = _pagingState.copyWith(
-            pages: <List<PiggyBankRead>>[...?_pagingState.pages, piggyList],
-            keys: <int>[...?_pagingState.keys, pageKey],
+            pages: <List<PiggyBankRead>>[..._pagingState.pages, piggyList],
+            keys: <int>[..._pagingState.keys, pageKey],
             hasNextPage: !isLastPage,
             isLoading: false,
             error: null,

@@ -4,8 +4,8 @@ import 'package:waterflyiii/animations.dart';
 
 PagedChildBuilderDelegate<T> customPagedChildBuilderDelegate<T>({
   required ItemWidgetBuilder<T> itemBuilder,
-  WidgetBuilder? firstPageErrorIndicatorBuilder,
-  WidgetBuilder? newPageErrorIndicatorBuilder,
+  ErrorIndicatorBuilder? firstPageErrorIndicatorBuilder,
+  ErrorIndicatorBuilder? newPageErrorIndicatorBuilder,
   WidgetBuilder? noItemsFoundIndicatorBuilder,
   WidgetBuilder? noMoreItemsIndicatorBuilder,
   int invisibleItemsThreshold = 10,

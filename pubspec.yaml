@@ -42,7 +42,7 @@ dependencies:
     path: packages/waterfly_secure_storage
   provider: ^6.1.2
   chopper: ^8.7.0
-  infinite_scroll_pagination: ^5.1.1
+  infinite_scroll_pagination: ^6.0.0
   badges: ^4.0.1
   filesize: ^2.0.1
   community_charts_flutter: ^1.0.2

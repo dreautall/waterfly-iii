@@ -5,5 +5,12 @@
         path="." />
     <exclude
         domain="sharedpref"
-        path="FlutterSecureStorage" />
+        path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml.bak" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml.bak" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml.bak" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml.bak" />
 </full-backup-content>

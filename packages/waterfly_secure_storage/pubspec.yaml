@@ -1,0 +1,19 @@
+name: waterfly_secure_storage
+description: Android persistence barrier for Waterfly's secure storage.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: 11.2.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.dreautall.waterflyiii.storage
+        pluginClass: SecureStoragePersistencePlugin

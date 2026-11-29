@@ -13,12 +13,12 @@ import 'package:chopper/chopper.dart'
         applyHeaders;
 import 'package:cronet_http/cronet_http.dart';
 import 'package:cupertino_http/cupertino_http.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:version/version.dart';
+import 'package:waterflyiii/data/secure_storage/durable_secure_storage.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
 import 'package:waterflyiii/stock.dart';
@@ -335,9 +335,7 @@ class FireflyService with ChangeNotifier {
   late CurrencyRead defaultCurrency;
   late TimeZoneHandler tzHandler;
 
-  final FlutterSecureStorage storage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(resetOnError: true),
-  );
+  final DurableSecureStorage storage = const DurableSecureStorage();
 
   final Logger log = Logger("Auth.FireflyService");
 
@@ -355,25 +353,27 @@ class FireflyService with ChangeNotifier {
 
   Future<bool> signInFromStorage() async {
     _storageSignInException = null;
-    final AuthCredentials storedCredentials = await readStoredCredentials();
-    final String? apiHost = storedCredentials.host;
-    final String? apiKey = storedCredentials.apiKey;
-    final String? customHeadersRaw = storedCredentials.customHeadersRaw;
-
-    log.config(
-      "storage: $apiHost, apiKey ${apiKey?.isEmpty ?? true ? "unset" : "set"}, "
-      "customHeaders ${(customHeadersRaw?.isNotEmpty ?? false) ? "set" : "unset"}",
-    );
-
-    if (apiHost == null || apiKey == null) {
-      return false;
-    }
-
     try {
+      final AuthCredentials storedCredentials = await readStoredCredentials();
+      final String? apiHost = storedCredentials.host;
+      final String? apiKey = storedCredentials.apiKey;
+      final String? customHeadersRaw = storedCredentials.customHeadersRaw;
+
+      log.config(
+        "storage: $apiHost, apiKey ${apiKey?.isEmpty ?? true ? "unset" : "set"}, "
+        "customHeaders ${(customHeadersRaw?.isNotEmpty ?? false) ? "set" : "unset"}",
+      );
+
+      if (apiHost == null || apiKey == null) {
+        notifyListeners();
+        return false;
+      }
+
       await signIn(apiHost, apiKey, customHeadersRaw: customHeadersRaw);
       return true;
-    } catch (e) {
+    } catch (e, stackTrace) {
       _storageSignInException = e;
+      log.warning('Stored sign-in failed.', e, stackTrace);
       log.finest(() => "notify FireflyService->signInFromStorage");
       notifyListeners();
       return false;
@@ -385,7 +385,9 @@ class FireflyService with ChangeNotifier {
     _currentUser = null;
     _signedIn = false;
     _storageSignInException = null;
-    await storage.deleteAll();
+    await storage.delete(key: 'api_host');
+    await storage.delete(key: 'api_key');
+    await storage.delete(key: 'api_headers');
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
 

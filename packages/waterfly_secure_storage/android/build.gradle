@@ -1,0 +1,18 @@
+plugins {
+    id 'com.android.library'
+}
+
+group = 'com.dreautall.waterflyiii.storage'
+version = '1.0'
+
+android {
+    namespace = 'com.dreautall.waterflyiii.storage'
+    compileSdk = flutter.compileSdkVersion
+    defaultConfig {
+        minSdk = 28
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

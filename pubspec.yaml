@@ -38,6 +38,8 @@ dependencies:
   material_color_utilities: ^0.13.0
   # other
   flutter_secure_storage: ^11.0.0
+  waterfly_secure_storage:
+    path: packages/waterfly_secure_storage
   provider: ^6.1.2
   chopper: ^8.7.0
   infinite_scroll_pagination: ^5.1.1

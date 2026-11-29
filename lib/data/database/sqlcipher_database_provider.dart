@@ -16,7 +16,11 @@ class SqlcipherDatabaseProvider implements DatabaseProvider<Database> {
   Future<Database>? _database;
 
   @override
-  Future<Database> get database => _database ??= _open();
+  Future<Database> get database =>
+      _database ??= _open().onError((Object error, StackTrace stackTrace) {
+        _database = null;
+        Error.throwWithStackTrace(error, stackTrace);
+      });
 
   Future<Database> _open() async {
     final String databasesPath = await getDatabasesPath();

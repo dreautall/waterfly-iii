@@ -1,18 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:waterflyiii/notifications/application/stores/notification_alert_store.dart';
 import 'package:waterflyiii/notifications/application/processing/notification_definition_processor.dart';
+import 'package:waterflyiii/notifications/application/stores/notification_alert_store.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_definition_store.dart';
-import 'package:waterflyiii/notifications/domain/alerts/notification_alert.dart';
-import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
-import 'package:waterflyiii/notifications/domain/definitions/notification_definition.dart';
 import 'package:waterflyiii/notifications/data/repositories/notification_definition_repository.dart';
 import 'package:waterflyiii/notifications/data/repositories/notification_definition_storage.dart';
 import 'package:waterflyiii/notifications/domain/actions/notification_action.dart';
-import 'package:waterflyiii/notifications/domain/rules/notification_rule.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
+import 'package:waterflyiii/notifications/domain/alerts/notification_alert.dart';
 import 'package:waterflyiii/notifications/domain/conditions/notification_condition.dart';
 import 'package:waterflyiii/notifications/domain/conditions/values_greater_than_condition.dart';
+import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
+import 'package:waterflyiii/notifications/domain/definitions/notification_definition.dart';
 import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
+import 'package:waterflyiii/notifications/domain/rules/notification_rule.dart';
 import 'package:waterflyiii/notifications/domain/transactions/transaction_field.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/literal_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/notification_property_value_source.dart';
@@ -111,10 +111,10 @@ void main() {
             ),
           ],
           rules: <NotificationRule>[
-            NotificationRule(
+            const NotificationRule(
               id: 'rule',
               name: 'Rule',
-              conditions: const <NotificationCondition>[],
+              conditions: <NotificationCondition>[],
               actions: <NotificationAction>[],
             ),
           ],
@@ -563,7 +563,7 @@ void main() {
           NotificationDefinitionRepository(storage);
       final InMemoryAlertStore alertStore = InMemoryAlertStore();
       await repository.save(<NotificationDefinition>[
-        NotificationDefinition(
+        const NotificationDefinition(
           id: 'title-required',
           applicationId: 'com.example.bank',
           name: 'Title required',
@@ -576,7 +576,7 @@ void main() {
               name: 'Rule',
               conditions: <NotificationCondition>[],
               actions: <NotificationAction>[
-                const SetTransactionFieldAction(
+                SetTransactionFieldAction(
                   target: TransactionField.title,
                   valueSource: NotificationPropertyValueSource(
                     NotificationProperty.title,
@@ -585,7 +585,7 @@ void main() {
               ],
             ),
           ],
-          sharedActions: const <NotificationAction>[
+          sharedActions: <NotificationAction>[
             SetTransactionFieldAction(
               target: TransactionField.amount,
               valueSource: LiteralValueSource('12.50'),

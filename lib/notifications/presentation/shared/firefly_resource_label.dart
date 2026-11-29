@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:waterflyiii/notifications/application/resources/firefly_resource_label_resolver.dart';
 import 'package:waterflyiii/notifications/domain/transactions/firefly_resource_reference.dart';

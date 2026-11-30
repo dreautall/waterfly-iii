@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -43,12 +43,15 @@ void main() {
 
     await tester.pumpWidget(
       MultiProvider(
-        providers: [
+        providers: <SingleChildWidget>[
           ChangeNotifierProvider<FireflyService>.value(value: service),
           ChangeNotifierProvider<SettingsProvider>.value(value: settings),
         ],
         child: MaterialApp(
-          localizationsDelegates: S.localizationsDelegates,
+          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+            S.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           supportedLocales: S.supportedLocales,
           home: const Scaffold(
             body: AccountDetails(accountType: AccountTypeFilter.asset),

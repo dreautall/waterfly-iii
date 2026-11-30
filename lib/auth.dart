@@ -211,6 +211,7 @@ class AuthUser {
     Uri host,
     String apiKey,
     Map<String, String>? customHeaders,
+    http.Client Function() clientFactory,
   ) {
     log.config("AuthUser->_create($host)");
     _host = host.replace(pathSegments: <String>[...host.pathSegments, "api"]);
@@ -219,7 +220,7 @@ class AuthUser {
 
     _api = FireflyIii.create(
       baseUrl: _host,
-      httpClient: httpClient,
+      httpClient: clientFactory(),
       interceptors: <Interceptor>[APIRequestInterceptor(headers)],
     );
 
@@ -242,12 +243,15 @@ class AuthUser {
     String host,
     String apiKey, {
     Map<String, String>? customHeaders,
+    http.Client Function()? httpClientFactory,
   }) async {
     final Logger log = Logger("Auth.AuthUser");
     log.config("AuthUser->create($host)");
 
     // This call is on purpose not using the Swagger API
-    final http.Client client = httpClient;
+    final http.Client Function() clientFactory =
+        httpClientFactory ?? () => httpClient;
+    final http.Client client = clientFactory();
     late Uri uri;
 
     try {
@@ -296,7 +300,7 @@ class AuthUser {
       client.close();
     }
 
-    return AuthUser._create(uri, apiKey, customHeaders);
+    return AuthUser._create(uri, apiKey, customHeaders, clientFactory);
   }
 }
 
@@ -339,9 +343,12 @@ class FireflyService with ChangeNotifier {
 
   final Logger log = Logger("Auth.FireflyService");
 
-  FireflyService() {
+  FireflyService({http.Client Function()? httpClientFactory})
+    : _httpClientFactory = httpClientFactory ?? (() => httpClient) {
     log.finest(() => "new FireflyService");
   }
+
+  final http.Client Function() _httpClientFactory;
 
   Future<AuthCredentials> readStoredCredentials() async {
     return AuthCredentials(
@@ -413,6 +420,7 @@ class FireflyService with ChangeNotifier {
       host,
       apiKey,
       customHeaders: customHeaders,
+      httpClientFactory: _httpClientFactory,
     );
     final Response<CurrencySingle> currencyInfo = await nextUser.api
         .v1CurrenciesPrimaryGet();
@@ -435,7 +443,7 @@ class FireflyService with ChangeNotifier {
     }
 
     // Manual API query as the Swagger type doesn't resolve in Flutter :(
-    final http.Client client = httpClient;
+    final http.Client client = _httpClientFactory();
     final Uri tzUri = nextUser.host.replace(
       pathSegments: <String>[
         ...nextUser.host.pathSegments,

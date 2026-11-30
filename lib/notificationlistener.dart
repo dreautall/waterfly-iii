@@ -5,7 +5,10 @@ import 'dart:io';
 import 'package:chopper/chopper.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:waterfly_secure_storage/waterfly_secure_storage.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:notifications_listener_service/notifications_listener_service.dart';
@@ -13,10 +16,12 @@ import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'package:waterflyiii/app.dart';
 import 'package:waterflyiii/auth.dart';
 import 'package:waterflyiii/data/database/database_provider.dart';
+import 'package:waterflyiii/data/http/deadline_http_client.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_health_service.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_orchestrator.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_status.dart';
+import 'package:waterflyiii/notifications/data/listeners/notification_listener_status_loader.dart';
 import 'package:waterflyiii/notifications/application/migrations/pending_notification_migration_completion_service.dart';
 import 'package:waterflyiii/notifications/application/processing/automatic_currency_safety_validator.dart';
 import 'package:waterflyiii/notifications/application/processing/notification_definition_processor.dart';
@@ -67,6 +72,9 @@ final DatabaseProvider<Database> _notificationDatabase =
     NotificationDatabaseProvider.create();
 final LocalNotificationIdGenerator _localNotificationIds =
     LocalNotificationIdGenerator();
+
+http.Client _notificationHttpClient() =>
+    DeadlineHttpClient(httpClient, timeout: const Duration(seconds: 30));
 
 class NotificationTransaction {
   NotificationTransaction(
@@ -121,28 +129,17 @@ class NotificationTransaction {
   };
 }
 
-Future<NotificationListenerStatus> nlStatus() async {
-  if (Platform.isAndroid) {
-    return NotificationListenerStatus(
-      await NotificationServicePlugin.instance.isServicePermissionGranted(),
-      await NotificationServicePlugin.instance.isServiceRunning(),
-      await FlutterLocalNotificationsPlugin()
-              .resolvePlatformSpecificImplementation<
-                AndroidFlutterLocalNotificationsPlugin
-              >()!
-              .areNotificationsEnabled() ??
-          false,
-    );
-  } else {
-    return const NotificationListenerStatus(false, false, false);
-  }
-}
+Future<NotificationListenerStatus> nlStatus() =>
+    const PlatformNotificationListenerStatusLoader().load();
 
 Future<void> processDebugNotification(NotificationContext notification) {
   if (!kDebugMode) {
     throw StateError('Synthetic notifications require a debug build.');
   }
-  return _notificationListenerOrchestrator().process(notification);
+  return withSecureStorageLock(
+    SecureStorageLock.notificationProcessing,
+    () => _notificationListenerOrchestrator().process(notification),
+  );
 }
 
 @pragma('vm:entry-point')
@@ -181,7 +178,16 @@ void nlCallback() {
       () =>
           'nlCallback(${notification.applicationId}): processing notification',
     );
-    await _notificationListenerOrchestrator().process(notification);
+    await withSecureStorageLock(
+      SecureStorageLock.notificationProcessing,
+      () => _notificationListenerOrchestrator().process(notification),
+    );
+  });
+  const MethodChannel(
+    'waterflyiii/notification_processor',
+  ).setMethodCallHandler((MethodCall call) async {
+    if (call.method == 'ready') return true;
+    throw MissingPluginException('Unknown notification processor request.');
   });
 }
 
@@ -197,7 +203,9 @@ _notificationListenerOrchestrator() => NotificationListenerOrchestrator(
     },
     failureHandler: _recordIntentExecutionFailure,
     automaticIntentPreparer: (TransactionIntent intent) async {
-      final FireflyService firefly = FireflyService();
+      final FireflyService firefly = FireflyService(
+        httpClientFactory: _notificationHttpClient,
+      );
       final DynamicCurrencyPatchResolver resolver =
           DynamicCurrencyPatchResolver(
             FireflyCurrencyResolver(ApiFireflyCurrencyGateway(firefly)),
@@ -226,7 +234,9 @@ Future<String> _executeAutomaticTransactionIntent(
   NotificationContext notification,
   TransactionIntent intent,
 ) async {
-  final FireflyService fireflyService = FireflyService();
+  final FireflyService fireflyService = FireflyService(
+    httpClientFactory: _notificationHttpClient,
+  );
   if (!await fireflyService.signInFromStorage()) {
     throw const FormatException(
       'Automatic transaction creation requires authentication.',
@@ -386,7 +396,9 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
   final SqlcipherNotificationAlertStore alertStore =
       SqlcipherNotificationAlertStore(_notificationDatabase);
   final FireflyCurrencyResolver currencyResolver = FireflyCurrencyResolver(
-    ApiFireflyCurrencyGateway(FireflyService()),
+    ApiFireflyCurrencyGateway(
+      FireflyService(httpClientFactory: _notificationHttpClient),
+    ),
   );
   final NotificationDefinitionRepository repository =
       NotificationDefinitionRepository.encryptedDatabase(
@@ -396,6 +408,7 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
       );
   List<NotificationDefinition> registeredDefinitions;
   try {
+    await NotificationDatabaseProvider.verify(_notificationDatabase);
     registeredDefinitions = (await repository.load())
         .where(
           (NotificationDefinition definition) =>

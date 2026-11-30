@@ -50,7 +50,7 @@ class _AccountSearchState extends State<AccountSearch> {
     try {
       final FireflyIii api = context.read<FireflyService>().api;
 
-      final int pageKey = (_pagingState.keys.last) + 1;
+      final int pageKey = _pagingState.nextIntPageKey;
       log.finest(
         "Getting page $pageKey (${_pagingState.pages.length} pages loaded)",
       );

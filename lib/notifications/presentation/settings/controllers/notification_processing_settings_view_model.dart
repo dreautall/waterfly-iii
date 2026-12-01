@@ -57,17 +57,24 @@ class NotificationProcessingSettingsViewModel extends ChangeNotifier {
     loadError = null;
     notifyListeners();
     try {
-      final (
-        NotificationProcessingSettings loadedSettings,
-        List<NotificationDefinition> definitions,
-        List<NotificationHistoryEntry> history,
-        List<NotificationAlert> alerts,
-      ) = await (
-        _settingsStore.load(),
-        _definitionStore.load(),
-        _historyStore.load(),
-        _alertStore.load(),
-      ).wait;
+      late NotificationProcessingSettings loadedSettings;
+      late List<NotificationDefinition> definitions;
+      late List<NotificationHistoryEntry> history;
+      late List<NotificationAlert> alerts;
+      await Future.wait<void>(<Future<void>>[
+        _settingsStore.load().then(
+          (NotificationProcessingSettings value) => loadedSettings = value,
+        ),
+        _definitionStore.load().then(
+          (List<NotificationDefinition> value) => definitions = value,
+        ),
+        _historyStore.load().then(
+          (List<NotificationHistoryEntry> value) => history = value,
+        ),
+        _alertStore.load().then(
+          (List<NotificationAlert> value) => alerts = value,
+        ),
+      ]);
       if (loadGeneration != _loadGeneration) return;
       settings = loadedSettings;
       definitionCount = definitions.length;

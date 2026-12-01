@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:waterflyiii/notifications/presentation/health/notification_storage_gate.dart';
 
 import 'package:flutter/services.dart'
     show MissingPluginException, PlatformException;
@@ -104,7 +105,13 @@ class _NotificationProcessingSettingsPageState
   }
 
   @override
-  Widget build(BuildContext context) => NotificationMenuTheme(
+  Widget build(BuildContext context) => NotificationStorageGate(
+    builder: _buildContent,
+    onRecovered: _viewModel.load,
+    storageErrors: <Object?>[_viewModel.loadError],
+  );
+
+  Widget _buildContent(BuildContext context) => NotificationMenuTheme(
     child: Scaffold(
       extendBodyBehindAppBar: true,
       appBar: NotificationPageHeader(

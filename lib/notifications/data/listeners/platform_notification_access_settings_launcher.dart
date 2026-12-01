@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:waterflyiii/notificationlistener.dart' show nlCallback;
+import 'package:waterflyiii/notifications/data/listeners/platform_notification_listener_registration_gateway.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_access_settings_launcher.dart';
 
 class PlatformNotificationAccessSettingsLauncher
@@ -16,6 +18,9 @@ class PlatformNotificationAccessSettingsLauncher
   @override
   Future<bool> openNotificationAccessSettings() async {
     if (!Platform.isAndroid) return false;
+    await const PlatformNotificationListenerRegistrationGateway().initialize(
+      nlCallback,
+    );
     return await _channel.invokeMethod<bool>(
           'openNotificationListenerSettings',
         ) ??

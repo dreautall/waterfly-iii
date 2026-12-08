@@ -1,8 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:waterflyiii/auth.dart';
@@ -48,13 +48,13 @@ void main() {
           ChangeNotifierProvider<FireflyService>.value(value: service),
           ChangeNotifierProvider<SettingsProvider>.value(value: settings),
         ],
-        child: MaterialApp(
+        child: const MaterialApp(
           localizationsDelegates: <LocalizationsDelegate<dynamic>>[
             S.delegate,
             ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: S.supportedLocales,
-          home: const Scaffold(
+          home: Scaffold(
             body: AccountDetails(accountType: AccountTypeFilter.asset),
           ),
         ),

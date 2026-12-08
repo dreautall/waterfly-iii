@@ -49,7 +49,7 @@ void main() {
     expect(gateway.initializations, 0);
   });
 
-  test('waits for notification access before initializing', () async {
+  test('persists callback before access without prompting', () async {
     final _RegistrationGateway gateway = _RegistrationGateway()
       ..accessGranted = false;
     final NotificationListenerRegistrationService service =
@@ -60,33 +60,36 @@ void main() {
 
     expect(await service.ensureRegistered(), isFalse);
     expect(gateway.permissionRequests, 0);
-    expect(gateway.initializations, 0);
+    expect(gateway.initializations, 1);
 
     gateway.accessGranted = true;
 
     expect(await service.ensureRegistered(), isTrue);
-    expect(gateway.permissionRequests, 1);
-    expect(gateway.initializations, 1);
+    expect(gateway.permissionRequests, 0);
+    expect(gateway.initializations, 2);
   });
 
-  test('registers the callback only once after access is granted', () async {
-    final _RegistrationGateway gateway = _RegistrationGateway();
-    int callbackInvocations = 0;
-    final NotificationListenerRegistrationService service =
-        NotificationListenerRegistrationService(
-          gateway: gateway,
-          callback: () => callbackInvocations += 1,
-        );
+  test(
+    'checks and repairs registration on subsequent foreground resumes',
+    () async {
+      final _RegistrationGateway gateway = _RegistrationGateway();
+      int callbackInvocations = 0;
+      final NotificationListenerRegistrationService service =
+          NotificationListenerRegistrationService(
+            gateway: gateway,
+            callback: () => callbackInvocations += 1,
+          );
 
-    expect(await service.ensureRegistered(), isTrue);
-    expect(await service.ensureRegistered(), isTrue);
-    gateway.callback!();
+      expect(await service.ensureRegistered(), isTrue);
+      expect(await service.ensureRegistered(), isTrue);
+      gateway.callback!();
 
-    expect(gateway.accessChecks, 1);
-    expect(gateway.permissionRequests, 1);
-    expect(gateway.initializations, 1);
-    expect(callbackInvocations, 1);
-  });
+      expect(gateway.accessChecks, 2);
+      expect(gateway.permissionRequests, 0);
+      expect(gateway.initializations, 2);
+      expect(callbackInvocations, 1);
+    },
+  );
 
   test('allows initialization to be retried after a failure', () async {
     final _RegistrationGateway gateway = _RegistrationGateway()

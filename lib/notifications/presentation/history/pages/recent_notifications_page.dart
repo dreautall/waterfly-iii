@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:waterflyiii/notifications/presentation/health/notification_storage_gate.dart';
 
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -539,7 +540,13 @@ class _RecentNotificationsPageState extends State<RecentNotificationsPage>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NotificationStorageGate(
+    builder: _buildContent,
+    storageErrors: <Object?>[_viewModel.error, _viewModel.loadMoreError],
+    onRecovered: _ownsViewModel ? _viewModel.refresh : null,
+  );
+
+  Widget _buildContent(BuildContext context) {
     return NotificationMenuTheme(
       child: Scaffold(
         appBar: AppBar(

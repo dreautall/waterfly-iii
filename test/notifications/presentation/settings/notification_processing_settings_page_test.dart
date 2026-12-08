@@ -2,8 +2,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_access_settings_launcher.dart';
+import 'package:waterflyiii/notifications/application/listeners/notification_listener_status.dart';
+import 'package:waterflyiii/notifications/data/database/notification_database_provider.dart';
+import 'package:waterflyiii/notifications/notification_feature_scope.dart';
+import 'package:waterflyiii/notifications/presentation/health/controllers/notification_storage_controller.dart';
 import 'package:waterflyiii/notifications/application/settings/notification_backup_file_gateway.dart';
 import 'package:waterflyiii/notifications/application/settings/notification_processing_settings.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_history_store.dart';
@@ -24,6 +29,7 @@ class _HistoryStore implements NotificationHistoryStore {
   List<NotificationHistoryEntry> entries;
   bool cleared = false;
   int loadCount = 0;
+  Object? loadError;
   final List<String> clearedApplicationIds = <String>[];
 
   @override
@@ -52,6 +58,7 @@ class _HistoryStore implements NotificationHistoryStore {
   @override
   Future<List<NotificationHistoryEntry>> load() async {
     loadCount++;
+    if (loadError case final Object error) throw error;
     return entries;
   }
 
@@ -108,7 +115,62 @@ class _DebugTools implements NotificationDebugTools {
       const Scaffold(body: Text('Debug test lab page'));
 }
 
+class _StorageScope extends Fake implements NotificationFeatureScope {
+  _StorageScope(this.storageController);
+  @override
+  final NotificationStorageController storageController;
+  @override
+  NotificationListenerStatusLoader get listenerStatusLoader =>
+      const UnavailableNotificationListenerStatusLoader();
+}
+
 void main() {
+  for (final Object failure in <Object>[
+    const NotificationStorageException('history pruning failed'),
+    StateError('unrelated load failure'),
+  ]) {
+    testWidgets(
+      'Settings preserves ${failure.runtimeType} for recovery gating',
+      (WidgetTester tester) async {
+        await tester.binding.setSurfaceSize(const Size(800, 1200));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final _HistoryStore history = _HistoryStore()..loadError = failure;
+        final NotificationStorageController controller =
+            NotificationStorageController(
+              probe: () async {},
+              recover: (_) async {},
+              isStorageFailure: (Object error) =>
+                  error is NotificationStorageException,
+            );
+        await tester.pumpWidget(
+          Provider<NotificationFeatureScope>.value(
+            value: _StorageScope(controller),
+            child: MaterialApp(
+              localizationsDelegates: S.localizationsDelegates,
+              supportedLocales: S.supportedLocales,
+              home: NotificationProcessingSettingsPage(
+                definitionStore: InMemoryNotificationDefinitionStore(),
+                historyStore: history,
+                alertStore: InMemoryNotificationAlertStore(),
+                settingsStore: _SettingsStore(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (failure is NotificationStorageException) {
+          expect(controller.error, same(failure));
+          expect(find.text('Notification setup unavailable'), findsOneWidget);
+          expect(find.text('Start fresh'), findsOneWidget);
+        } else {
+          expect(controller.error, isNull);
+          expect(find.text('Notification setup unavailable'), findsNothing);
+        }
+        expect(history.loadCount, 1);
+      },
+    );
+  }
+
   testWidgets('defers initial storage loading until navigation completes', (
     WidgetTester tester,
   ) async {

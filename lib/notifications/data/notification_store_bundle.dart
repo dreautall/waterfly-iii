@@ -25,6 +25,7 @@ class NotificationStoreBundle {
 
   factory NotificationStoreBundle.encrypted({
     FireflyCurrencyResolver? currencyResolver,
+    Future<List<String>> Function()? currencyTokensLoader,
   }) {
     final DatabaseProvider<Database> database =
         NotificationDatabaseProvider.create();
@@ -36,6 +37,7 @@ class NotificationStoreBundle {
           database,
           alertStore: alertStore,
           currencyResolver: currencyResolver,
+          currencyTokensLoader: currencyTokensLoader,
         );
     return NotificationStoreBundle(
       definitionStore: definitionStore,

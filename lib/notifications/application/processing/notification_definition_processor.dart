@@ -3,17 +3,22 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_alert_store.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_definition_store.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
 import 'package:waterflyiii/notifications/domain/actions/action_evaluation_result.dart';
 import 'package:waterflyiii/notifications/domain/alerts/notification_alert.dart';
 import 'package:waterflyiii/notifications/domain/actions/notification_action.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
 import 'package:waterflyiii/notifications/domain/conditions/condition_evaluation_result.dart';
+import 'package:waterflyiii/notifications/domain/conditions/notification_condition.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_definition.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/notification_definition_evaluation_result.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/notification_formatting_preferences.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/notification_action_group_evaluation_result.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/notification_rule_evaluation_result.dart';
+import 'package:waterflyiii/notifications/domain/evaluation/notification_rule_requirement.dart';
+import 'package:waterflyiii/notifications/domain/evaluation/evaluation_context.dart';
+import 'package:waterflyiii/notifications/domain/evaluation/notification_definition_evaluator.dart';
 import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 import 'package:waterflyiii/notifications/domain/extractors/reg_exp_evaluation_result.dart';
 import 'package:waterflyiii/notifications/domain/rules/notification_rule.dart';
@@ -28,11 +33,13 @@ class NotificationDefinitionProcessor {
     this._store, {
     this.alertStore,
     this.formattingPreferences,
+    this.currencyCatalogue,
   });
 
   final NotificationDefinitionStore _store;
   final NotificationAlertStore? alertStore;
   final NotificationFormattingPreferences? formattingPreferences;
+  final NotificationCurrencyCatalogue? currencyCatalogue;
 
   Future<List<ProcessedNotificationDefinition>> process(
     NotificationContext notification, {
@@ -43,8 +50,61 @@ class NotificationDefinitionProcessor {
     final List<ProcessedNotificationDefinition> results =
         <ProcessedNotificationDefinition>[];
 
-    for (final NotificationDefinition definition in configuredDefinitions) {
-      if (definition.status != NotificationDefinitionStatus.ready) {
+    for (final NotificationDefinition configured in configuredDefinitions) {
+      if (configured.applicationId != notification.applicationId) continue;
+      NotificationDefinition definition = configured;
+      NotificationDefinitionEvaluationResult? catalogueEvaluation =
+          _evaluateWithoutCatalogue(definition, notification);
+      if (catalogueEvaluation != null &&
+          _needsCurrencyCatalogue(
+            definition,
+            catalogueEvaluation,
+            notification,
+          )) {
+        final NotificationCurrencyCatalogue? catalogue = currencyCatalogue;
+        Object? failure;
+        if (catalogue != null) {
+          try {
+            final List<String> tokens = await catalogue.ensureTokens();
+            definition = definition.copyWith(
+              extractors: definition.extractors
+                  .map(
+                    (RegExpDefinition extractor) =>
+                        extractor.copyWith(currencyTokens: tokens),
+                  )
+                  .toList(),
+            );
+          } catch (error) {
+            failure = error;
+          }
+        }
+        catalogueEvaluation = _evaluateWithoutCatalogue(
+          definition,
+          notification,
+        );
+        if (catalogueEvaluation != null &&
+            _needsCurrencyCatalogue(
+              definition,
+              catalogueEvaluation,
+              notification,
+            )) {
+          await _recordFailure(
+            NotificationAlertKind.evaluationFailed,
+            'Recognizing notification currencies',
+            failure ??
+                'No enabled notification currencies are available. Check the '
+                    'Firefly connection or refresh Recognized currencies in '
+                    'notification settings.',
+            notification,
+            definitionId: definition.id,
+          );
+          continue;
+        }
+      }
+      final NotificationDefinition readiness = catalogueEvaluation == null
+          ? definition
+          : _readinessWithoutUnavailableActions(definition);
+      if (readiness.status != NotificationDefinitionStatus.ready) {
         continue;
       }
       NotificationDefinitionEvaluationResult? result;
@@ -185,6 +245,128 @@ class NotificationDefinitionProcessor {
     }
 
     return results;
+  }
+
+  NotificationDefinition _readinessWithoutUnavailableActions(
+    NotificationDefinition definition,
+  ) {
+    // Runtime checks have established these unavailable captures are not needed.
+    if (definition.hasUnreviewedPredefinedMappings ||
+        definition.hasUnconfiguredConditionalActions) {
+      return definition;
+    }
+    final Set<String> unavailable = definition.extractors
+        .where(
+          (RegExpDefinition extractor) =>
+              extractor.usesCurrencyCatalogue &&
+              (extractor.currencyTokens?.isEmpty ?? false),
+        )
+        .map((RegExpDefinition extractor) => extractor.id)
+        .toSet();
+    bool keepAction(NotificationAction action) =>
+        !NotificationRule(
+          id: 'readiness',
+          name: 'Readiness',
+          conditions: const <NotificationCondition>[],
+          actions: <NotificationAction>[action],
+        ).requirements.any(
+          (NotificationRuleRequirement requirement) =>
+              unavailable.contains(requirement.capture.extractorId),
+        );
+
+    return definition.copyWith(
+      sharedActions: definition.sharedActions.where(keepAction).toList(),
+      rules: definition.rules.map((NotificationRule rule) {
+        return rule.copyWith(
+          actions: rule.actions.where(keepAction).toList(),
+          conditionalActionGroups: rule.conditionalActionGroups
+              .map(
+                (NotificationActionGroup group) => group.isConfigured
+                    ? group.copyWith(
+                        actions: group.actions.where(keepAction).toList(),
+                      )
+                    : group,
+              )
+              .where((NotificationActionGroup group) => group.isConfigured)
+              .toList(),
+        );
+      }).toList(),
+    );
+  }
+
+  NotificationDefinitionEvaluationResult? _evaluateWithoutCatalogue(
+    NotificationDefinition definition,
+    NotificationContext notification,
+  ) {
+    if (!definition.extractors.any(
+      (RegExpDefinition extractor) =>
+          extractor.usesCurrencyCatalogue &&
+          (extractor.currencyTokens?.isEmpty ?? false),
+    )) {
+      return null;
+    }
+    return NotificationDefinitionEvaluator(
+      extractors: definition.extractors,
+      rules: definition.rules,
+      sharedActions: definition.sharedActions,
+      transactionCreationMode: definition.transactionCreationMode,
+      formattingPreferences: formattingPreferences,
+    ).evaluate(notification);
+  }
+
+  bool _ignoresNotification(
+    NotificationDefinition definition,
+    NotificationDefinitionEvaluationResult evaluation,
+  ) => definition.rules.any(
+    (NotificationRule rule) =>
+        rule.id == evaluation.selectedRuleId &&
+        rule.processingMode.ignoresNotification,
+  );
+
+  bool _needsCurrencyCatalogue(
+    NotificationDefinition definition,
+    NotificationDefinitionEvaluationResult evaluation,
+    NotificationContext notification,
+  ) {
+    final EvaluationContext context = EvaluationContext(
+      notification: notification,
+      extractionResults: evaluation.extractionResults,
+      extractorNames: <String, String>{
+        for (final RegExpDefinition extractor in definition.extractors)
+          extractor.id: extractor.definitionName,
+      },
+      dateTimeExtractorIds: <String>{
+        for (final RegExpDefinition extractor in definition.extractors)
+          if (extractor.predefinedType ==
+              PredefinedRegExpDefinition.notificationDate)
+            extractor.id,
+      },
+      formattingPreferences: formattingPreferences,
+    );
+    final Set<String> referenced = <String>{
+      for (final NotificationRule rule in <NotificationRule>[
+        if (!_ignoresNotification(definition, evaluation))
+          NotificationRule(
+            id: 'shared-actions',
+            name: 'Shared actions',
+            conditions: const <NotificationCondition>[],
+            actions: definition.sharedActions,
+          ),
+        ...definition.rules.where(
+          (NotificationRule rule) =>
+              evaluation.ruleResults.containsKey(rule.id),
+        ),
+      ])
+        for (final NotificationRuleRequirement requirement
+            in rule.requirementsForEvaluation(context))
+          requirement.capture.extractorId,
+    };
+    return definition.extractors.any(
+      (RegExpDefinition extractor) =>
+          extractor.usesCurrencyCatalogue &&
+          (extractor.currencyTokens?.isEmpty ?? false) &&
+          (extractor.isRequiredForMatch || referenced.contains(extractor.id)),
+    );
   }
 
   Future<void> _recordActionFailures({

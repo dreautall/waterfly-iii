@@ -11,12 +11,14 @@ import 'package:waterflyiii/notifications/domain/value_sources/notification_prop
 import 'package:waterflyiii/notifications/domain/value_sources/reg_exp_capture_value_source.dart';
 
 class NotificationDefinitionPresetFactory {
-  const NotificationDefinitionPresetFactory();
+  const NotificationDefinitionPresetFactory({this.currencyTokens});
+  final List<String>? currencyTokens;
 
   RegExpDefinition createPredefinedExtractor(PredefinedRegExpDefinition type) =>
       RegExpDefinition.createPredefinedRegExpDefinition(
         type,
         description: type.defaultDescription,
+        currencyTokens: currencyTokens,
       );
 
   List<RegExpDefinition> basicExtractors() =>

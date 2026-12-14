@@ -530,6 +530,89 @@ void main() {
     expect(find.text('Resolved value: "USD"'), findsOneWidget);
   });
 
+  for (final (String code, String symbol) in <(String, String)>[
+    ('MYR', 'RM'),
+    ('HUF', 'Ft'),
+    ('SEK', 'kr'),
+    ('USD', r'US$'),
+  ]) {
+    testWidgets('maps catalogue symbol $symbol through the currency picker', (
+      WidgetTester tester,
+    ) async {
+      final RegExpDefinition extractor =
+          RegExpDefinition.createPredefinedRegExpDefinition(
+            PredefinedRegExpDefinition.currency,
+            currencyTokens: <String>[code, symbol],
+          );
+      final _CurrencyGateway gateway = _CurrencyGateway(
+        currencies: <FireflyCurrency>[
+          FireflyCurrency(
+            id: 'configured',
+            name: 'Configured currency',
+            code: code,
+            symbol: symbol,
+          ),
+          if (symbol == 'kr')
+            const FireflyCurrency(
+              id: 'other',
+              name: 'Other currency',
+              code: 'NOK',
+              symbol: 'kr',
+            ),
+        ],
+      );
+      NotificationAction? selected;
+      await tester.pumpWidget(
+        Provider<FireflyCurrencyResolver>.value(
+          value: FireflyCurrencyResolver(gateway),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (BuildContext context) => ElevatedButton(
+                  onPressed: () async {
+                    selected = await selectTransactionAction(
+                      context,
+                      extractors: <RegExpDefinition>[extractor],
+                      notificationContext: NotificationContext(
+                        title: 'Transfer',
+                        body: '$symbol 12.50',
+                        receivedAt: DateTime(2026, 12, 11),
+                      ),
+                      fixedField: TransactionField.currency,
+                      captureOnly: true,
+                    );
+                  },
+                  child: const Text('Edit currency'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Edit currency'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Match dynamically'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DialogSelectorCard));
+      await tester.pumpAndSettle();
+      expect(find.text('Extracted value: "$symbol"'), findsOneWidget);
+      expect(gateway.queries, contains(symbol));
+      if (symbol == 'kr') {
+        expect(
+          find.textContaining('matches more than one enabled Firefly currency'),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(find.byKey(const Key('dynamic-currency-save')));
+      await tester.pumpAndSettle();
+      final CurrencyCaptureValueSource source =
+          (selected! as SetTransactionFieldAction).valueSource
+              as CurrencyCaptureValueSource;
+      expect(source.resolutionMode, CurrencyResolutionMode.dynamic);
+      expect(source.resourceId, isNull);
+    });
+  }
+
   testWidgets('searches currencies with a synchronous setState callback', (
     WidgetTester tester,
   ) async {
@@ -582,80 +665,93 @@ void main() {
     expect(gateway.queries, contains('usd'));
   });
 
-  testWidgets(
-    'allows a dynamic currency mapping when the sample does not match',
-    (WidgetTester tester) async {
-      final RegExpDefinition extractor =
-          RegExpDefinition.createPredefinedRegExpDefinition(
-            PredefinedRegExpDefinition.currency,
-          );
-      NotificationAction? selected;
-      await tester.pumpWidget(
-        Provider<FireflyCurrencyResolver>.value(
-          value: FireflyCurrencyResolver(_CurrencyGateway()),
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (BuildContext context) => ElevatedButton(
-                  onPressed: () async {
-                    selected = await selectTransactionAction(
-                      context,
-                      extractors: <RegExpDefinition>[extractor],
-                      notificationContext: NotificationContext(
-                        title: 'Card payment',
-                        body: 'Paid 12 CAD',
-                        receivedAt: DateTime(2026, 9, 7),
-                      ),
-                      fixedField: TransactionField.currency,
-                      captureExtractorId: extractor.id,
-                      captureOnly: true,
-                    );
-                  },
-                  child: const Text('Edit currency'),
+  for (final String kind in <String>['predefined', 'custom', 'edited']) {
+    testWidgets(
+      'allows a dynamic $kind currency mapping when the sample does not match',
+      (WidgetTester tester) async {
+        final RegExpDefinition preset =
+            RegExpDefinition.createPredefinedRegExpDefinition(
+              PredefinedRegExpDefinition.currency,
+            );
+        final RegExpDefinition extractor = switch (kind) {
+          'custom' => RegExpDefinition.createCustomRegExpDefinition(
+            'Custom currency',
+            r'(?<currency>CAD)',
+          ).copyWith(currencyTokens: <String>[]),
+          'edited' => preset.copyWith(
+            source: r'(?<currency>CAD)',
+            currencyTokens: <String>['USD', r'$'],
+          ),
+          _ => preset,
+        };
+        NotificationAction? selected;
+        await tester.pumpWidget(
+          Provider<FireflyCurrencyResolver>.value(
+            value: FireflyCurrencyResolver(_CurrencyGateway()),
+            child: MaterialApp(
+              home: Scaffold(
+                body: Builder(
+                  builder: (BuildContext context) => ElevatedButton(
+                    onPressed: () async {
+                      selected = await selectTransactionAction(
+                        context,
+                        extractors: <RegExpDefinition>[extractor],
+                        notificationContext: NotificationContext(
+                          title: 'Card payment',
+                          body: 'Paid 12 CAD',
+                          receivedAt: DateTime(2026, 9, 7),
+                        ),
+                        fixedField: TransactionField.currency,
+                        captureExtractorId: extractor.id,
+                        captureOnly: true,
+                      );
+                    },
+                    child: const Text('Edit currency'),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('Edit currency'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Match dynamically'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DialogSelectorCard));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .getTopLeft(
-              find.text(
-                'Review how the current sample resolves. This preview does not '
-                'prevent saving the action.',
-              ),
-            )
-            .dx,
-        tester.getTopLeft(find.text('Extracted value: "CAD"')).dx,
-      );
-      expect(find.byType(MessageStatusCard), findsOneWidget);
-      expect(
-        find.text(
-          '"CAD" does not match an enabled Firefly currency. Waterfly cannot '
-          'create or substitute a currency mapping locally. Add or enable the '
-          'matching currency in Firefly III to resolve this value dynamically. '
-          'You can still save this configuration for other or future values.',
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const Key('dynamic-currency-save')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Edit currency'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Match dynamically'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DialogSelectorCard));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getTopLeft(
+                find.text(
+                  'Review how the current sample resolves. This preview does not '
+                  'prevent saving the action.',
+                ),
+              )
+              .dx,
+          tester.getTopLeft(find.text('Extracted value: "CAD"')).dx,
+        );
+        expect(find.byType(MessageStatusCard), findsOneWidget);
+        expect(
+          find.text(
+            '"CAD" does not match an enabled Firefly currency. Waterfly cannot '
+            'create or substitute a currency mapping locally. Add or enable the '
+            'matching currency in Firefly III to resolve this value dynamically. '
+            'You can still save this configuration for other or future values.',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('dynamic-currency-save')));
+        await tester.pumpAndSettle();
 
-      final CurrencyCaptureValueSource source =
-          (selected! as SetTransactionFieldAction).valueSource
-              as CurrencyCaptureValueSource;
-      expect(source.resolutionMode, CurrencyResolutionMode.dynamic);
-      expect(source.resourceId, isNull);
-    },
-  );
+        final CurrencyCaptureValueSource source =
+            (selected! as SetTransactionFieldAction).valueSource
+                as CurrencyCaptureValueSource;
+        expect(source.resolutionMode, CurrencyResolutionMode.dynamic);
+        expect(source.resourceId, isNull);
+      },
+    );
+  }
 
   testWidgets('disables dynamic matching without an eligible extractor', (
     WidgetTester tester,
@@ -1413,13 +1509,17 @@ void main() {
 }
 
 class _CurrencyGateway implements FireflyCurrencyGateway {
+  _CurrencyGateway({
+    this.currencies = const <FireflyCurrency>[
+      FireflyCurrency(id: 'usd', name: 'US dollar', code: 'USD', symbol: r'$'),
+    ],
+  });
+  final List<FireflyCurrency> currencies;
   final List<String> queries = <String>[];
 
   @override
   Future<List<FireflyCurrency>> search(String query) async {
     queries.add(query);
-    return const <FireflyCurrency>[
-      FireflyCurrency(id: 'usd', name: 'US dollar', code: 'USD', symbol: r'$'),
-    ];
+    return currencies;
   }
 }

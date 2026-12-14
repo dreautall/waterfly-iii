@@ -7,6 +7,8 @@ import 'package:waterflyiii/notifications/application/listeners/notification_acc
 import 'package:waterflyiii/notifications/application/stores/notification_alert_store.dart';
 import 'package:waterflyiii/notifications/application/definitions/save_notification_definition.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_definition_store.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
+import 'package:waterflyiii/notifications/presentation/settings/pages/notification_currencies_page.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_history_store.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_status.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_post_permission_requester.dart';
@@ -80,6 +82,7 @@ class _NotificationDefinitionsPageState
   NotificationHistoryStore? _historyStore;
   late final ScrollController _scrollController;
   bool _wasBackgrounded = false;
+  bool _isLoadingCurrencies = false;
 
   @override
   void initState() {
@@ -125,6 +128,15 @@ class _NotificationDefinitionsPageState
   }
 
   Future<void> _load() async {
+    final NotificationCurrencyCatalogue? catalogue = context
+        .read<NotificationFeatureScope?>()
+        ?.currencyCatalogue;
+    if (catalogue != null) {
+      setState(() => _isLoadingCurrencies = true);
+      await catalogue.load(refreshIfMissing: true);
+    }
+    if (!mounted) return;
+    _isLoadingCurrencies = false;
     await _viewModel.load();
     if (!mounted) return;
     await context.read<NotificationFeatureScope?>()?.alertsViewModel.refresh();
@@ -182,11 +194,16 @@ class _NotificationDefinitionsPageState
     final NotificationListenerHealthIssue? healthIssue =
         _healthViewModel?.issue;
     final bool showEmptyState =
+        !_isLoadingCurrencies &&
         !_viewModel.isLoading &&
         _viewModel.error == null &&
         _viewModel.definitions.isEmpty;
     final bool isInitialDefinitionLoad =
-        _viewModel.isLoading && _viewModel.definitions.isEmpty;
+        (_viewModel.isLoading || _isLoadingCurrencies) &&
+        _viewModel.definitions.isEmpty;
+    final NotificationCurrencyCatalogue? catalogue = context
+        .read<NotificationFeatureScope?>()
+        ?.currencyCatalogue;
     final bool showAccessOnboarding =
         isInitialDefinitionLoad ||
         (showEmptyState &&
@@ -221,6 +238,27 @@ class _NotificationDefinitionsPageState
                     onRequestNotificationPermission:
                         _requestNotificationPermission,
                   ),
+                  if (!_isLoadingCurrencies &&
+                      catalogue != null &&
+                      (catalogue.snapshot?.tokens.isEmpty ?? true)) ...<Widget>[
+                    const SizedBox(height: 12),
+                    MessageStatusCard(
+                      status: MessageStatus.warning,
+                      message: S.of(context).notificationsCurrenciesUnavailable,
+                      actionLabel: S.of(context).notificationsCurrenciesTitle,
+                      onAction: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (BuildContext context) =>
+                                NotificationCurrenciesPage(
+                                  catalogue: catalogue,
+                                ),
+                          ),
+                        );
+                        if (mounted) await _load();
+                      },
+                    ),
+                  ],
                   if (_healthViewModel?.issue != null ||
                       _healthViewModel?.error != null) ...<Widget>[
                     const SizedBox(height: 12),

@@ -50,6 +50,50 @@ Widget extractorPage(
 );
 
 void main() {
+  for (final PredefinedRegExpDefinition type in <PredefinedRegExpDefinition>[
+    PredefinedRegExpDefinition.amount,
+    PredefinedRegExpDefinition.currency,
+  ]) {
+    testWidgets(
+      '$type explains a possible unknown currency, not bare numbers',
+      (WidgetTester tester) async {
+        final RegExpDefinition extractor =
+            RegExpDefinition.createPredefinedRegExpDefinition(
+              type,
+              currencyTokens: const <String>['USD', r'$'],
+            );
+        await tester.pumpWidget(
+          extractorPage(
+            extractor,
+            isAdvancedMode: true,
+            sampleBody: 'A purchase of CA 5690 was made.',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Possible unrecognized currency: CA.'),
+          findsOneWidget,
+        );
+        expect(find.text('No sample match'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          extractorPage(
+            extractor,
+            isAdvancedMode: true,
+            sampleBody: 'account ****1234. REF: 12345678',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Possible unrecognized currency:'),
+          findsNothing,
+        );
+        expect(find.text('No sample match'), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('lets Basic mode select the extractor input', (
     WidgetTester tester,
   ) async {

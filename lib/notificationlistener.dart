@@ -12,6 +12,8 @@ import 'package:notifications_listener_service/notifications_listener_service.da
 import 'package:sqflite_sqlcipher/sqflite.dart';
 import 'package:waterflyiii/app.dart';
 import 'package:waterflyiii/auth.dart';
+import 'package:waterflyiii/notifications/data/resources/notification_currency_catalogue.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
 import 'package:waterflyiii/data/database/database_provider.dart';
 import 'package:waterflyiii/generated/swagger_fireflyiii_api/firefly_iii.swagger.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_health_service.dart';
@@ -67,6 +69,11 @@ final DatabaseProvider<Database> _notificationDatabase =
     NotificationDatabaseProvider.create();
 final LocalNotificationIdGenerator _localNotificationIds =
     LocalNotificationIdGenerator();
+final NotificationCurrencyCatalogue _notificationCurrencies =
+    createNotificationCurrencyCatalogue(
+      FireflyService(),
+      authenticateFromStorage: true,
+    );
 
 class NotificationTransaction {
   NotificationTransaction(
@@ -393,6 +400,7 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
         _notificationDatabase,
         alertStore: alertStore,
         currencyResolver: currencyResolver,
+        currencyTokensLoader: _notificationCurrencies.readTokens,
       );
   List<NotificationDefinition> registeredDefinitions;
   try {
@@ -432,12 +440,13 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
           definitionStore: repository,
           alertStore: alertStore,
           currencyResolver: currencyResolver,
+          currencyTokensLoader: _notificationCurrencies.ensureTokens,
         ).complete(notification);
     if (completion.definition case final NotificationDefinition updated) {
-      registeredDefinitions = registeredDefinitions
-          .map(
+      registeredDefinitions = (await repository.load())
+          .where(
             (NotificationDefinition definition) =>
-                definition.id == updated.id ? updated : definition,
+                definition.applicationId == notification.applicationId,
           )
           .toList(growable: false);
       log.fine(
@@ -450,6 +459,7 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
           repository,
           alertStore: alertStore,
           formattingPreferences: formattingPreferences,
+          currencyCatalogue: _notificationCurrencies,
         ).process(notification, definitions: registeredDefinitions);
 
     for (final ProcessedNotificationDefinition definition in definitions) {
@@ -477,18 +487,20 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
         }
       }
     }
-    final NotificationAlert? failure = (await alertStore.load())
+    final List<NotificationAlert> failures = (await alertStore.load())
         .where(
           (NotificationAlert alert) =>
               alert.notification?.deliveryId == notification.deliveryId,
         )
-        .firstOrNull;
-    final NotificationProcessingOutcome outcome = _recordedProcessingOutcome(
-      notification: notification,
-      registeredDefinitions: registeredDefinitions,
-      processedDefinitions: definitions,
-      failure: failure,
-    );
+        .toList();
+    final NotificationDefinitionProcessingResult processing =
+        resolveNotificationDefinitionProcessing(
+          notification: notification,
+          registeredDefinitions: registeredDefinitions,
+          processedDefinitions: definitions,
+          failures: failures,
+        );
+    final NotificationProcessingOutcome outcome = processing.outcome;
     if (outcome.status ==
         NotificationProcessingOutcomeStatus.requiresAttention) {
       final NotificationDefinition? definition = registeredDefinitions
@@ -497,7 +509,7 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
                 candidate.id == outcome.definition?.id,
           )
           .firstOrNull;
-      if (definition != null && failure == null) {
+      if (definition != null && failures.isEmpty) {
         await alertStore.record(
           NotificationAlert.failure(
             kind: NotificationAlertKind.missingInput,
@@ -517,18 +529,7 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
           'nlCallback(${notification.applicationId}): processing completed with ${outcome.status.name}; '
           '${definitions.length} definitions evaluated',
     );
-    return NotificationDefinitionProcessingResult(
-      isRegistered: true,
-      intent: failure == null
-          ? switch (outcome.status) {
-              NotificationProcessingOutcomeStatus.requiresAttention ||
-              NotificationProcessingOutcomeStatus.ignored => null,
-              _ =>
-                definitions.firstOrNull?.evaluation.effectiveTransactionIntent,
-            }
-          : null,
-      outcome: outcome,
-    );
+    return processing;
   } catch (error, stackTrace) {
     log.severe('Error evaluating notification definitions', error, stackTrace);
     return NotificationDefinitionProcessingResult(
@@ -539,6 +540,41 @@ Future<NotificationDefinitionProcessingResult> _processNotificationDefinitions(
       ),
     );
   }
+}
+
+NotificationDefinitionProcessingResult resolveNotificationDefinitionProcessing({
+  required NotificationContext notification,
+  required List<NotificationDefinition> registeredDefinitions,
+  required List<ProcessedNotificationDefinition> processedDefinitions,
+  required List<NotificationAlert> failures,
+}) {
+  final ProcessedNotificationDefinition? first =
+      processedDefinitions.firstOrNull;
+  final NotificationAlert? failure = failures
+      .where(
+        (NotificationAlert alert) =>
+            first?.evaluation.effectiveTransactionIntent == null ||
+            alert.definitionId == null ||
+            alert.definitionId == first!.definition.id,
+      )
+      .firstOrNull;
+  final NotificationProcessingOutcome outcome = _recordedProcessingOutcome(
+    notification: notification,
+    registeredDefinitions: registeredDefinitions,
+    processedDefinitions: processedDefinitions,
+    failure: failure,
+  );
+  return NotificationDefinitionProcessingResult(
+    isRegistered: true,
+    intent: failure == null
+        ? switch (outcome.status) {
+            NotificationProcessingOutcomeStatus.requiresAttention ||
+            NotificationProcessingOutcomeStatus.ignored => null,
+            _ => first?.evaluation.effectiveTransactionIntent,
+          }
+        : null,
+    outcome: outcome,
+  );
 }
 
 NotificationListenerHealthService _listenerHealthService() =>

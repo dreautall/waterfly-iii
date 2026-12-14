@@ -5,6 +5,7 @@ class FireflyCurrency {
     required this.code,
     required this.symbol,
     this.decimalPlaces = 2,
+    this.enabled = true,
   });
 
   final String id;
@@ -12,6 +13,7 @@ class FireflyCurrency {
   final String code;
   final String symbol;
   final int decimalPlaces;
+  final bool enabled;
 }
 
 enum FireflyCurrencyResolutionStatus { resolved, unavailable, ambiguous }
@@ -65,17 +67,18 @@ class FireflyCurrencyResolver {
 
   Future<FireflyCurrencyResolution> inspect(String token) async {
     final List<FireflyCurrency> matches = await _gateway.search(token);
-    late final List<FireflyCurrency> candidates;
-    if (_isIsoCode(token)) {
-      candidates = filterCurrenciesByCode(
-        matches.isEmpty ? await _gateway.search('') : matches,
-        token,
-      ).toList();
-    } else {
-      candidates = matches
-          .where((FireflyCurrency currency) => currency.symbol == token)
-          .toList();
-    }
+    final bool couldBeCode = _isIsoCode(token);
+    final List<FireflyCurrency> currencies = couldBeCode && matches.isEmpty
+        ? await _gateway.search('')
+        : matches;
+    final List<FireflyCurrency> candidates = currencies
+        .where(
+          (FireflyCurrency currency) =>
+              currency.symbol == token ||
+              (couldBeCode &&
+                  currency.code.toUpperCase() == token.toUpperCase()),
+        )
+        .toList();
     return switch (candidates.length) {
       0 => const FireflyCurrencyResolution.unavailable(),
       1 => FireflyCurrencyResolution.resolved(candidates.single),

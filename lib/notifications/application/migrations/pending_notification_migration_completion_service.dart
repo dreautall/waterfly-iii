@@ -28,6 +28,8 @@ class PendingNotificationMigrationCompletionResult {
 }
 
 class PendingNotificationMigrationCompletionService {
+  /// [currencyTokensLoader] must recover missing catalogues. Omit it only for
+  /// legacy callers that deliberately use unbound presets.
   const PendingNotificationMigrationCompletionService({
     required NotificationDefinitionStore definitionStore,
     required NotificationAlertStore alertStore,
@@ -36,17 +38,20 @@ class PendingNotificationMigrationCompletionService {
     LegacyNotificationCurrencyMapper currencyMapper =
         const LegacyNotificationCurrencyMapper(),
     FireflyCurrencyResolver? currencyResolver,
+    Future<List<String>> Function()? currencyTokensLoader,
   }) : _definitionStore = definitionStore,
        _alertStore = alertStore,
        _presetFactory = presetFactory,
        _currencyMapper = currencyMapper,
-       _currencyResolver = currencyResolver;
+       _currencyResolver = currencyResolver,
+       _currencyTokensLoader = currencyTokensLoader;
 
   final NotificationDefinitionStore _definitionStore;
   final NotificationAlertStore _alertStore;
   final NotificationDefinitionPresetFactory _presetFactory;
   final LegacyNotificationCurrencyMapper _currencyMapper;
   final FireflyCurrencyResolver? _currencyResolver;
+  final Future<List<String>> Function()? _currencyTokensLoader;
 
   static Future<void> _previousCompletion = Future<void>.value();
   static final Logger _log = Logger('Notifications.PendingMigrationCompletion');
@@ -88,8 +93,36 @@ class PendingNotificationMigrationCompletionService {
     if (candidate == null) {
       return const PendingNotificationMigrationCompletionResult();
     }
+    NotificationDefinitionPresetFactory presetFactory = _presetFactory;
+    final Future<List<String>> Function()? currencyTokensLoader =
+        _currencyTokensLoader;
+    if (candidate.migrationReviewIssues.contains(
+          NotificationMigrationIssue.missingSettings,
+        ) &&
+        currencyTokensLoader != null) {
+      try {
+        presetFactory = NotificationDefinitionPresetFactory(
+          currencyTokens: await currencyTokensLoader(),
+        );
+      } catch (error, stackTrace) {
+        _log.warning(
+          'Deferring migration completion for ${candidate.id} because '
+          'notification currencies could not be loaded.',
+          error,
+          stackTrace,
+        );
+        return const PendingNotificationMigrationCompletionResult();
+      }
+    }
+    if (_awaitsCurrencyCatalogue(candidate, notification, presetFactory)) {
+      return const PendingNotificationMigrationCompletionResult();
+    }
     final _CurrencyCompletion? currencyCompletion =
-        await _resolveCurrencyCompletion(candidate, notification);
+        await _resolveCurrencyCompletion(
+          candidate,
+          notification,
+          presetFactory,
+        );
     final PendingNotificationMigrationCompletionResult result =
         await mutateNotificationDefinitions(_definitionStore, (
           List<NotificationDefinition> definitions,
@@ -99,7 +132,12 @@ class PendingNotificationMigrationCompletionService {
                 definition.id == candidate.id &&
                 isPendingAutomaticCompletion(definition),
           );
-          if (index < 0) {
+          if (index < 0 ||
+              _awaitsCurrencyCatalogue(
+                definitions[index],
+                notification,
+                presetFactory,
+              )) {
             return const NotificationDefinitionMutation<
               PendingNotificationMigrationCompletionResult
             >.unchanged(PendingNotificationMigrationCompletionResult());
@@ -108,6 +146,7 @@ class PendingNotificationMigrationCompletionService {
             definitions[index],
             notification,
             currencyCompletion,
+            presetFactory,
           );
           definitions[index] = updated;
           return NotificationDefinitionMutation<
@@ -129,15 +168,17 @@ class PendingNotificationMigrationCompletionService {
     NotificationDefinition previous,
     NotificationContext notification,
     _CurrencyCompletion? currencyCompletion,
+    NotificationDefinitionPresetFactory presetFactory,
   ) {
     final bool createDefaultSetup = previous.migrationReviewIssues.contains(
       NotificationMigrationIssue.missingSettings,
     );
-    final List<RegExpDefinition> extractors = createDefaultSetup
-        ? _presetFactory.basicExtractors()
-        : previous.extractors;
+    final List<RegExpDefinition> extractors = _completionExtractors(
+      previous,
+      presetFactory,
+    );
     final NotificationRule? standardRule = createDefaultSetup
-        ? _presetFactory.standardTransactionRule(
+        ? presetFactory.standardTransactionRule(
             extractors,
             includeNotificationText: true,
           )
@@ -230,6 +271,7 @@ class PendingNotificationMigrationCompletionService {
   Future<_CurrencyCompletion?> _resolveCurrencyCompletion(
     NotificationDefinition definition,
     NotificationContext notification,
+    NotificationDefinitionPresetFactory presetFactory,
   ) async {
     final bool createDefaultSetup = definition.migrationReviewIssues.contains(
       NotificationMigrationIssue.missingSettings,
@@ -238,9 +280,10 @@ class PendingNotificationMigrationCompletionService {
         definition.extractorMode != NotificationExtractorMode.basic) {
       return null;
     }
-    final List<RegExpDefinition> extractors = createDefaultSetup
-        ? _presetFactory.basicExtractors()
-        : definition.extractors;
+    final List<RegExpDefinition> extractors = _completionExtractors(
+      definition,
+      presetFactory,
+    );
     final List<LegacyCurrencyCapture> captures = _currencyMapper
         .currencyCaptures(extractors, notification);
     if (captures.isEmpty) return null;
@@ -285,6 +328,47 @@ class PendingNotificationMigrationCompletionService {
           issue == NotificationMigrationIssue.sampleMissing ||
           issue == NotificationMigrationIssue.missingSettings,
     );
+  }
+
+  List<RegExpDefinition> _completionExtractors(
+    NotificationDefinition definition,
+    NotificationDefinitionPresetFactory presetFactory,
+  ) =>
+      definition.migrationReviewIssues.contains(
+        NotificationMigrationIssue.missingSettings,
+      )
+      ? presetFactory.basicExtractors()
+      : definition.extractors;
+
+  bool _awaitsCurrencyCatalogue(
+    NotificationDefinition definition,
+    NotificationContext notification,
+    NotificationDefinitionPresetFactory presetFactory,
+  ) {
+    final bool usesBasicSetup =
+        definition.extractorMode == NotificationExtractorMode.basic ||
+        definition.migrationReviewIssues.contains(
+          NotificationMigrationIssue.missingSettings,
+        );
+    final bool unavailable = _completionExtractors(definition, presetFactory)
+        .any(
+          (RegExpDefinition extractor) =>
+              (usesBasicSetup
+                  ? extractor.predefinedType ==
+                            PredefinedRegExpDefinition.amount ||
+                        extractor.predefinedType ==
+                            PredefinedRegExpDefinition.currency
+                  : extractor.isRequiredForMatch) &&
+              extractor.evaluate(notification).failure ==
+                  RegExpEvaluationFailure.currencyCatalogueUnavailable,
+        );
+    if (unavailable) {
+      _log.info(
+        'Deferring migration completion for ${definition.id} until notification '
+        'currencies are available.',
+      );
+    }
+    return unavailable;
   }
 
   NotificationMigrationIssue? _advancedBlockingIssue(

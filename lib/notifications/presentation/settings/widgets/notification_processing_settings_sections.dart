@@ -45,6 +45,7 @@ class NotificationSettingsActionCard extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.destructive = false,
+    this.trailing,
   });
 
   final IconData icon;
@@ -52,6 +53,7 @@ class NotificationSettingsActionCard extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onTap;
   final bool destructive;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +65,7 @@ class NotificationSettingsActionCard extends StatelessWidget {
       leading: Icon(icon, color: color),
       title: Text(title, style: color == null ? null : TextStyle(color: color)),
       subtitle: Text(subtitle, style: context.notificationSupportingText),
+      trailing: trailing,
     );
     return Semantics(
       enabled: enabled,

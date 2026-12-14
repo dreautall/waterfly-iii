@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ca.dart';
@@ -97,7 +97,8 @@ abstract class S {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -105,7 +106,9 @@ abstract class S {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -135,6 +138,144 @@ abstract class S {
     Locale('zh', 'TW'),
     Locale('zh'),
   ];
+
+  /// Title of the read-only notification currency catalogue page.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognized currencies'**
+  String get notificationsCurrenciesTitle;
+
+  /// Explains dynamic currency matching for unchanged notification presets.
+  ///
+  /// In en, this message translates to:
+  /// **'This preset uses the saved Recognized currencies list. Editing its regular expression switches to a custom pattern that does not use that list.'**
+  String get notificationsCurrenciesExtractorDescription;
+
+  /// Heuristic no-match guidance for unchanged amount/currency presets with a saved catalogue. Currency-like markers can accompany integers or decimal/grouped amounts. Explicit identifier/time labels, spaced lowercase prose and bare numbers are not sufficient. This hint must not be presented as a confirmed currency or an evaluation failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Possible unrecognized currency: {markers}. No recognized currency matched the number beside it. Check the codes and symbols enabled in Firefly III, then refresh Recognized currencies in notification settings.'**
+  String notificationsCurrenciesPossibleUnrecognized(String markers);
+
+  /// Notification settings currency section heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency recognition'**
+  String get notificationsCurrenciesSection;
+
+  /// Explains the source and purpose of notification currency tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'These codes and symbols help find amounts in notifications. They come from your connected Firefly III server.'**
+  String get notificationsCurrenciesDescription;
+
+  /// Heading above currency sync status.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced from Firefly III'**
+  String get notificationsCurrenciesSource;
+
+  /// Currency catalogue has never been fetched for this connection.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved currency list yet'**
+  String get notificationsCurrenciesNeverSynced;
+
+  /// Last successful currency catalogue refresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated {date}'**
+  String notificationsCurrenciesUpdated(String date);
+
+  /// Fetch the latest currency catalogue manually.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh from Firefly'**
+  String get notificationsCurrenciesRefresh;
+
+  /// Currency refresh and offline behavior explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshes automatically when you open this page if the list is over 24 hours old. A saved copy is used offline. If no saved list is available, notification processing tries to fetch it automatically.'**
+  String get notificationsCurrenciesRefreshPolicy;
+
+  /// Currency load error without saved data.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load currencies from Firefly III. Check your connection and try refreshing again.'**
+  String get notificationsCurrenciesLoadFailure;
+
+  /// Currency refresh failed but cached data remains available.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not refresh currencies. The last saved list is still in use.'**
+  String get notificationsCurrenciesRefreshFailure;
+
+  /// Actionable warning when no enabled notification currency tokens exist.
+  ///
+  /// In en, this message translates to:
+  /// **'No enabled currencies are available for notification recognition. Open Recognized currencies in notification settings and refresh after enabling currencies in Firefly III.'**
+  String get notificationsCurrenciesUnavailable;
+
+  /// Heading for currencies used for recognition.
+  ///
+  /// In en, this message translates to:
+  /// **'Currencies'**
+  String get notificationsCurrenciesEnabled;
+
+  /// Explanation of the read-only currency list.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency code on the left, configured symbol on the right.'**
+  String get notificationsCurrenciesColumns;
+
+  /// Heading for disabled Firefly currencies.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled currencies'**
+  String get notificationsCurrenciesDisabled;
+
+  /// Explains why disabled currencies appear separately.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown for reference only. These currencies are not used to recognize notification amounts.'**
+  String get notificationsCurrenciesDisabledDescription;
+
+  /// Label for a symbol used by more than one enabled currency.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared symbol'**
+  String get notificationsCurrenciesSharedSymbol;
+
+  /// Explains how to avoid currency ambiguity.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared symbols do not uniquely identify a currency. Use a currency code or a fixed currency in your rule.'**
+  String get notificationsCurrenciesSharedExplanation;
+
+  /// Currency catalogue help card title.
+  ///
+  /// In en, this message translates to:
+  /// **'Something missing or incorrect?'**
+  String get notificationsCurrenciesManageTitle;
+
+  /// Directs users to maintain currency metadata in Firefly III.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit or enable the currency in Firefly III, then refresh this list. Currencies cannot be edited here.'**
+  String get notificationsCurrenciesManageDescription;
+
+  /// Fallback when a currency has no configured symbol.
+  ///
+  /// In en, this message translates to:
+  /// **'No symbol'**
+  String get notificationsCurrenciesNoSymbol;
+
+  /// Summary on the currency settings navigation card.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No currencies} =1{1 currency} other{{count} currencies}}'**
+  String notificationsCurrenciesSummary(int count);
 
   /// Firefly Translation String: account_role_cashWalletAsset
   ///

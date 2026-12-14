@@ -12,21 +12,28 @@ import 'package:waterflyiii/notifications/data/repositories/notification_definit
 import 'package:waterflyiii/notifications/data/migrations/shared_preferences_legacy_notification_definition_migrator.dart';
 import 'package:waterflyiii/notifications/application/resources/firefly_currency_resolver.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_definition.dart';
+import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 
 class NotificationDefinitionRepository
     implements AtomicNotificationDefinitionStore {
-  const NotificationDefinitionRepository(this._storage, {this.migrator});
+  const NotificationDefinitionRepository(
+    this._storage, {
+    this.migrator,
+    this.currencyTokensLoader,
+  });
 
   factory NotificationDefinitionRepository.encryptedDatabase(
     DatabaseProvider<Database> database, {
     NotificationAlertStore? alertStore,
     FireflyCurrencyResolver? currencyResolver,
+    Future<List<String>> Function()? currencyTokensLoader,
   }) {
     final FireflyCurrencyResolver effectiveCurrencyResolver =
         currencyResolver ??
         FireflyCurrencyResolver(ApiFireflyCurrencyGateway(FireflyService()));
     return NotificationDefinitionRepository(
       SqlcipherNotificationDefinitionStorage(database),
+      currencyTokensLoader: currencyTokensLoader,
       migrator: SharedPreferencesLegacyNotificationDefinitionMigrator(
         alertStore: alertStore,
         currencyResolver: effectiveCurrencyResolver,
@@ -37,10 +44,48 @@ class NotificationDefinitionRepository
 
   final NotificationDefinitionStorage _storage;
   final NotificationDefinitionMigrator? migrator;
+  final Future<List<String>> Function()? currencyTokensLoader;
   static final Logger _log = Logger('Notifications.DefinitionRepository');
 
   @override
   Future<List<NotificationDefinition>> load() async {
+    final List<NotificationDefinition> definitions = await _loadDefinitions();
+    return _bindCurrencies(definitions, await _loadCurrencyTokens());
+  }
+
+  Future<List<String>?> _loadCurrencyTokens() async {
+    try {
+      return await currencyTokensLoader?.call();
+    } catch (error, stackTrace) {
+      _log.warning(
+        'Could not load notification currency tokens; catalogue-dependent '
+        'extractors will report unavailable currencies.',
+        error,
+        stackTrace,
+      );
+      return <String>[];
+    }
+  }
+
+  List<NotificationDefinition> _bindCurrencies(
+    List<NotificationDefinition> definitions,
+    List<String>? tokens,
+  ) => tokens == null
+      ? definitions
+      : definitions
+            .map(
+              (NotificationDefinition definition) => definition.copyWith(
+                extractors: definition.extractors
+                    .map(
+                      (RegExpDefinition extractor) =>
+                          extractor.copyWith(currencyTokens: tokens),
+                    )
+                    .toList(),
+              ),
+            )
+            .toList();
+
+  Future<List<NotificationDefinition>> _loadDefinitions() async {
     final Map<String, dynamic>? data = await _storage.read();
     if (data == null) {
       _log.info(
@@ -142,9 +187,11 @@ class NotificationDefinitionRepository
     if (await _storage.read() == null) await load();
     final NotificationDefinitionStorage storage = _storage;
     if (storage is AtomicNotificationDefinitionStorage) {
+      final List<String>? tokens = await _loadCurrencyTokens();
       return storage.mutate((Map<String, dynamic> data) {
-        final List<NotificationDefinition> definitions = _definitionsFromData(
-          data,
+        final List<NotificationDefinition> definitions = _bindCurrencies(
+          _definitionsFromData(data),
+          tokens,
         );
         final NotificationDefinitionMutation<T> result = mutation(definitions);
         if (result.changed) {

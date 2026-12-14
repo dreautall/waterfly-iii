@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:waterflyiii/notifications/notification_feature_scope.dart';
+import 'package:waterflyiii/notifications/application/definitions/notification_definition_preset_factory.dart';
 import 'package:waterflyiii/animations.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/notifications/application/history/recent_notification_samples.dart';
@@ -131,8 +134,20 @@ class _NotificationDefinitionDetailsPageState
     );
     _migrationAlerts = List<NotificationAlert>.of(widget.migrationAlerts);
     _scrollController = ScrollController();
-    _viewModel = NotificationDefinitionEditorViewModel(widget.definition)
-      ..addListener(_refresh);
+    _viewModel = NotificationDefinitionEditorViewModel(
+      widget.definition,
+      presetFactory: NotificationDefinitionPresetFactory(
+        currencyTokens:
+            context.read<NotificationFeatureScope?>()?.currencyCatalogue == null
+            ? null
+            : context
+                      .read<NotificationFeatureScope?>()!
+                      .currencyCatalogue!
+                      .snapshot
+                      ?.tokens ??
+                  <String>[],
+      ),
+    )..addListener(_refresh);
     if (widget.historyStore != null && !_hasSample) {
       unawaited(_refreshRecentSamples());
     }

@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:waterflyiii/notifications/application/resources/firefly_currency_resolver.dart';
+import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
+import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 
 class _CurrencyGateway implements FireflyCurrencyGateway {
   _CurrencyGateway(this.responses);
@@ -62,6 +64,126 @@ void main() {
 
     expect(await resolver.resolveUnique('USD'), same(usd));
   });
+
+  for (final bool autocompleteFindsSymbol in <bool>[true, false]) {
+    test(
+      'resolves an extracted three-letter symbol with autocomplete=$autocompleteFindsSymbol',
+      () async {
+        const FireflyCurrency ron = FireflyCurrency(
+          id: 'ron',
+          name: 'Romanian leu',
+          code: 'RON',
+          symbol: 'lei',
+        );
+        final _CurrencyGateway gateway = _CurrencyGateway(
+          <String, List<FireflyCurrency>>{
+            'lei': autocompleteFindsSymbol
+                ? const <FireflyCurrency>[ron, usd]
+                : const <FireflyCurrency>[],
+            '': const <FireflyCurrency>[ron, usd],
+          },
+        );
+        final RegExpDefinition extractor =
+            RegExpDefinition.createPredefinedRegExpDefinition(
+              PredefinedRegExpDefinition.currency,
+              currencyTokens: const <String>['RON', 'lei'],
+            );
+        final String token = extractor
+            .evaluate(
+              NotificationContext(
+                title: 'Card payment',
+                body: 'Paid 12.50 lei',
+                receivedAt: DateTime(2026, 12, 14),
+              ),
+            )
+            .namedCaptures['postCurrency']!
+            .single;
+
+        final FireflyCurrencyResolution result = await FireflyCurrencyResolver(
+          gateway,
+        ).inspect(token);
+        expect(result.status, FireflyCurrencyResolutionStatus.resolved);
+        expect(result.currency, same(ron));
+        expect(
+          gateway.queries,
+          autocompleteFindsSymbol ? <String>['lei'] : <String>['lei', ''],
+        );
+      },
+    );
+  }
+
+  test(
+    'does not prefer a code over another currency with that symbol',
+    () async {
+      const FireflyCurrency conflictingSymbol = FireflyCurrency(
+        id: 'custom',
+        name: 'Custom currency',
+        code: 'CUS',
+        symbol: 'USD',
+      );
+      final FireflyCurrencyResolver resolver = FireflyCurrencyResolver(
+        _CurrencyGateway(<String, List<FireflyCurrency>>{
+          'USD': const <FireflyCurrency>[usd, conflictingSymbol],
+        }),
+      );
+
+      expect(
+        (await resolver.inspect('USD')).status,
+        FireflyCurrencyResolutionStatus.ambiguous,
+      );
+    },
+  );
+
+  test(
+    'validates alphabetic symbols without treating surrounding prose as currency',
+    () async {
+      const FireflyCurrency myr = FireflyCurrency(
+        id: '3',
+        name: 'Malaysian ringgit',
+        code: 'MYR',
+        symbol: 'RM',
+      );
+      final FireflyCurrencyResolver resolver = FireflyCurrencyResolver(
+        _CurrencyGateway(<String, List<FireflyCurrency>>{
+          'RM': const <FireflyCurrency>[myr, usd],
+          'to': const <FireflyCurrency>[myr],
+        }),
+      );
+      expect(await resolver.resolveUnique('RM'), same(myr));
+      expect(
+        (await resolver.inspect('to')).status,
+        FireflyCurrencyResolutionStatus.unavailable,
+      );
+    },
+  );
+
+  test(
+    'rejects shared alphabetic symbols instead of choosing a currency',
+    () async {
+      const FireflyCurrency sek = FireflyCurrency(
+        id: '4',
+        name: 'Swedish krona',
+        code: 'SEK',
+        symbol: 'kr',
+      );
+      const FireflyCurrency nok = FireflyCurrency(
+        id: '5',
+        name: 'Norwegian krone',
+        code: 'NOK',
+        symbol: 'kr',
+      );
+      final FireflyCurrencyResolver resolver = FireflyCurrencyResolver(
+        _CurrencyGateway(<String, List<FireflyCurrency>>{
+          'kr': const <FireflyCurrency>[sek, nok],
+        }),
+      );
+      expect(
+        (await resolver.inspect('kr')).status,
+        FireflyCurrencyResolutionStatus.ambiguous,
+      );
+      expect(await resolver.resolveUnique('kr'), isNull);
+    },
+  );
 
   test('does not resolve an ambiguous currency symbol', () async {
     final FireflyCurrencyResolver resolver = FireflyCurrencyResolver(

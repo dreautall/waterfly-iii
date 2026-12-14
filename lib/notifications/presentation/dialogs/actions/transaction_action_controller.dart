@@ -251,7 +251,12 @@ class TransactionActionController extends ChangeNotifier {
     TransactionField field,
   ) => switch (field) {
     TransactionField.amount => isAmountCaptureValue(captureValue),
-    TransactionField.currency => isCurrencyCaptureValue(captureValue),
+    TransactionField.currency => isCurrencyCaptureValue(
+      captureValue,
+      currencyTokens: extractor.usesCurrencyCatalogue
+          ? extractor.currencyTokens
+          : null,
+    ),
     TransactionField.date => DateTime.tryParse(captureValue.trim()) != null,
     TransactionField.time =>
       TransactionFieldSpec.validateValue(
@@ -270,8 +275,19 @@ class TransactionActionController extends ChangeNotifier {
       ) ==
       null;
 
-  static bool isCurrencyCaptureValue(String value) {
+  static bool isCurrencyCaptureValue(
+    String value, {
+    List<String>? currencyTokens,
+  }) {
     final String normalized = value.trim();
+    if (currencyTokens != null) {
+      return currencyTokens.any(
+        (String token) =>
+            token == normalized ||
+            (RegExp(r'^[A-Za-z]{3}$').hasMatch(normalized) &&
+                token.toUpperCase() == normalized.toUpperCase()),
+      );
+    }
     return RegExp(r'^[A-Za-z]{3}$').hasMatch(normalized) ||
         RegExp(r'^[^A-Za-z0-9\s]+$').hasMatch(normalized);
   }

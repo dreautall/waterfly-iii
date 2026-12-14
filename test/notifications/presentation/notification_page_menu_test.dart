@@ -10,12 +10,14 @@ import 'package:waterflyiii/notifications/application/listeners/notification_acc
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_status.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_health_service.dart';
 import 'package:waterflyiii/notifications/application/rules/notification_rule_operations.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
 import 'package:waterflyiii/notifications/application/settings/notification_processing_settings.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_history_store.dart';
 import 'package:waterflyiii/notifications/domain/actions/notification_action.dart';
 import 'package:waterflyiii/notifications/domain/alerts/notification_alert.dart';
 import 'package:waterflyiii/notifications/domain/conditions/notification_condition.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_definition.dart';
+import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
 import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 import 'package:waterflyiii/notifications/domain/history/notification_history_entry.dart';
 import 'package:waterflyiii/notifications/domain/listeners/notification_listener_health_issue.dart';
@@ -32,6 +34,7 @@ import 'package:waterflyiii/notifications/presentation/navigation/notification_n
 import 'package:waterflyiii/notifications/presentation/navigation/notification_page_menu.dart';
 import 'package:waterflyiii/notifications/presentation/rules/pages/notification_rule_details_page.dart';
 import '../support/in_memory_notification_stores.dart';
+import '../../support/fake_notification_currency_catalogue.dart';
 
 class _HistoryStore implements NotificationHistoryStore {
   _HistoryStore(this.entries);
@@ -79,6 +82,164 @@ class _DelayedDefinitionStore extends InMemoryNotificationDefinitionStore {
 }
 
 void main() {
+  for (final bool fromAlert in <bool>[true, false]) {
+    testWidgets(
+      'cold ${fromAlert ? "alert" : "history"} editor uses persisted currencies for new presets',
+      (WidgetTester tester) async {
+        final FakeCurrencyCatalogueGateway gateway =
+            FakeCurrencyCatalogueGateway()..failure = StateError('offline');
+        final FakeCurrencyCatalogueStore currencyStore =
+            FakeCurrencyCatalogueStore();
+        currencyStore.snapshots[gateway.connection] =
+            NotificationCurrencySnapshot(
+              updatedAt: DateTime.utc(2026, 12, 14),
+              currencies: gateway.currencies,
+            );
+        final NotificationCurrencyCatalogue catalogue =
+            NotificationCurrencyCatalogue(
+              gateway: gateway,
+              store: currencyStore,
+            );
+        addTearDown(catalogue.dispose);
+        const NotificationDefinition definition = NotificationDefinition(
+          id: 'bank',
+          applicationId: 'com.example.bank',
+          name: 'Example Bank',
+          sampleTitle: 'Card payment',
+          sampleBody: 'Paid RM 12.50',
+          extractors: <RegExpDefinition>[],
+          rules: <NotificationRule>[],
+        );
+        final InMemoryNotificationDefinitionStore definitions =
+            InMemoryNotificationDefinitionStore(<NotificationDefinition>[
+              definition,
+            ]);
+        final InMemoryNotificationAlertStore alerts =
+            InMemoryNotificationAlertStore();
+        final _HistoryStore history = _HistoryStore(
+          <NotificationHistoryEntry>[],
+        );
+        final InMemoryNotificationListenerHealthStore health =
+            InMemoryNotificationListenerHealthStore();
+        final NotificationRuleOperations rules = NotificationRuleOperations(
+          definitions,
+        );
+        final NotificationFeatureScope scope = NotificationFeatureScope(
+          currencyCatalogue: catalogue,
+          definitionStore: definitions,
+          alertStore: alerts,
+          historyStore: history,
+          settingsStore: _SettingsStore(),
+          definitionsViewModel: NotificationDefinitionsViewModel(
+            definitions,
+            SaveNotificationDefinition(definitions),
+          ),
+          recentNotificationsViewModel: RecentNotificationsViewModel(
+            RecentNotificationHistory(
+              definitions,
+              alerts,
+              historyStore: history,
+            ),
+          ),
+          alertsViewModel: NotificationAlertsViewModel(alerts),
+          healthViewModel: NotificationListenerHealthViewModel(
+            store: health,
+            service: NotificationListenerHealthService(
+              store: health,
+              definitionStore: definitions,
+            ),
+          ),
+          ruleOperations: rules,
+          listenerStatusLoader:
+              const UnavailableNotificationListenerStatusLoader(),
+          accessSettingsLauncher:
+              const UnavailableNotificationAccessSettingsLauncher(),
+        );
+        addTearDown(scope.definitionsViewModel.dispose);
+        addTearDown(scope.recentNotificationsViewModel.dispose);
+        addTearDown(scope.alertsViewModel.dispose);
+        addTearDown(scope.healthViewModel.dispose);
+        final NotificationNavigationCoordinator coordinator =
+            NotificationNavigationCoordinator(
+              alertStore: alerts,
+              definitionStore: definitions,
+              ruleOperations: rules,
+              scope: scope,
+            );
+        late BuildContext context;
+        await tester.pumpWidget(
+          Provider<NotificationFeatureScope>.value(
+            value: scope,
+            child: MaterialApp(
+              localizationsDelegates: S.localizationsDelegates,
+              supportedLocales: S.supportedLocales,
+              home: Builder(
+                builder: (BuildContext value) {
+                  context = value;
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ),
+        );
+        expect(catalogue.snapshot, isNull);
+        final Future<void> navigation = fromAlert
+            ? coordinator.openDefinitionFromAlert(
+                context,
+                NotificationAlert.failure(
+                  kind: NotificationAlertKind.evaluationFailed,
+                  operation: 'Evaluating notification definition',
+                  message: 'Review setup',
+                  definitionId: definition.id,
+                  applicationId: definition.applicationId,
+                ),
+              )
+            : coordinator.openDefinitionFromNotification(
+                context,
+                RecentNotificationHistoryEntry(
+                  definition: definition,
+                  notification: NotificationHistoryEntry(
+                    id: 'delivery',
+                    applicationId: definition.applicationId,
+                    title: 'Card payment',
+                    body: 'Paid RM 12.50',
+                    receivedAt: DateTime(2026, 12, 14),
+                  ),
+                ),
+              );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Basic'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Save definition'));
+        await tester.pumpAndSettle();
+
+        final NotificationDefinition saved = definitions.definitions.single;
+        expect(saved.extractorMode, NotificationExtractorMode.basic);
+        final RegExpDefinition amount = saved.extractors.firstWhere(
+          (RegExpDefinition extractor) =>
+              extractor.predefinedType == PredefinedRegExpDefinition.amount,
+        );
+        expect(
+          amount
+              .evaluate(
+                NotificationContext(
+                  title: 'Card payment',
+                  body: 'Paid RM 12.50',
+                  receivedAt: DateTime(2026, 12, 14),
+                ),
+              )
+              .namedCaptures['amount'],
+          <String>['12.50'],
+        );
+        expect(gateway.fetchCount, 0);
+
+        Navigator.of(context).pop();
+        await tester.pumpAndSettle();
+        await navigation;
+      },
+    );
+  }
+
   testWidgets('coordinator opens a rule draft with history context', (
     WidgetTester tester,
   ) async {

@@ -130,6 +130,14 @@ class _ExtractorCard extends StatelessWidget {
               S.of(context).notificationsExtractorInputTooLong,
             RegExpEvaluationFailure.invalidPattern =>
               S.of(context).notificationsExtractorInvalidPattern,
+            RegExpEvaluationFailure.currencyCatalogueUnavailable =>
+              S.of(context).notificationsCurrenciesUnavailable,
+            null when evaluation.possibleCurrencyMarkers.isNotEmpty =>
+              S
+                  .of(context)
+                  .notificationsCurrenciesPossibleUnrecognized(
+                    evaluation.possibleCurrencyMarkers.join(', '),
+                  ),
             null => S.of(context).notificationsExtractorNoSampleMatch,
           },
           style: TextStyle(

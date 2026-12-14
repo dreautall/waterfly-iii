@@ -79,6 +79,70 @@ class NotificationRule {
         },
       }.toList();
 
+  // Unlike setup requirements, runtime dependencies follow condition outcomes.
+  Set<NotificationRuleRequirement> requirementsForEvaluation(
+    EvaluationContext context,
+  ) {
+    final List<ConditionEvaluationResult> evaluated = conditions
+        .map((NotificationCondition condition) => condition.evaluate(context))
+        .toList();
+    if (evaluated.any(
+      (ConditionEvaluationResult result) =>
+          !result.matches && !result.isDiagnosticFailure,
+    )) {
+      return <NotificationRuleRequirement>{};
+    }
+    return <NotificationRuleRequirement>{
+      for (final NotificationCondition condition in conditions)
+        ..._evaluatedConditionRequirements(condition, context),
+      if (evaluated.every(
+            (ConditionEvaluationResult result) => result.matches,
+          ) &&
+          !processingMode.ignoresNotification) ...<NotificationRuleRequirement>{
+        for (final NotificationAction action in actions)
+          ..._requirementsForAction(action),
+        for (final NotificationActionGroup group in conditionalActionGroups)
+          if (group.isConfigured)
+            ...NotificationRule(
+              id: group.id,
+              name: group.name,
+              conditions: group.conditions,
+              actions: group.actions,
+            ).requirementsForEvaluation(context),
+      },
+    };
+  }
+
+  Set<NotificationRuleRequirement> _evaluatedConditionRequirements(
+    NotificationCondition condition,
+    EvaluationContext context,
+  ) {
+    if (condition is NotCondition) {
+      return _evaluatedConditionRequirements(condition.condition, context);
+    }
+    if (condition is AnyCondition) {
+      final Set<NotificationRuleRequirement> failed =
+          <NotificationRuleRequirement>{};
+      for (final NotificationCondition nested in condition.conditions) {
+        final Set<NotificationRuleRequirement> requirements =
+            _evaluatedConditionRequirements(nested, context);
+        if (nested.evaluate(context).matches) return requirements;
+        failed.addAll(requirements);
+      }
+      return failed;
+    }
+    if (condition is AllCondition) {
+      final Set<NotificationRuleRequirement> requirements =
+          <NotificationRuleRequirement>{};
+      for (final NotificationCondition nested in condition.conditions) {
+        requirements.addAll(_evaluatedConditionRequirements(nested, context));
+        if (!nested.evaluate(context).matches) break;
+      }
+      return requirements;
+    }
+    return _requirementsForCondition(condition);
+  }
+
   NotificationRule copyWith({
     String? id,
     String? name,

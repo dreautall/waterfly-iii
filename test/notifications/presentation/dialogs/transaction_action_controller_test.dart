@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
+import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 import 'package:waterflyiii/notifications/domain/transactions/transaction_field.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/date_time_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/literal_value_source.dart';
@@ -93,5 +94,79 @@ void main() {
     expect(TransactionActionController.isCurrencyCaptureValue('CAD'), isTrue);
     expect(TransactionActionController.isCurrencyCaptureValue(r'$'), isTrue);
     expect(TransactionActionController.isCurrencyCaptureValue('9.00'), isFalse);
+  });
+
+  test(
+    'currency compatibility uses configured tokens instead of symbol shape',
+    () {
+      final RegExpDefinition extractor =
+          RegExpDefinition.createPredefinedRegExpDefinition(
+            PredefinedRegExpDefinition.currency,
+            currencyTokens: <String>['MYR', 'RM', 'Ft', 'kr', r'US$'],
+          );
+
+      for (final String token in <String>[
+        'MYR',
+        'myr',
+        'RM',
+        'Ft',
+        'kr',
+        r'US$',
+      ]) {
+        expect(
+          TransactionActionController.isCaptureCompatible(
+            extractor,
+            'preCurrency',
+            token,
+            TransactionField.currency,
+          ),
+          isTrue,
+          reason: token,
+        );
+      }
+      for (final String token in <String>['ABC', 'to', '12.50', r'$']) {
+        expect(
+          TransactionActionController.isCaptureCompatible(
+            extractor,
+            'preCurrency',
+            token,
+            TransactionField.currency,
+          ),
+          isFalse,
+          reason: token,
+        );
+      }
+    },
+  );
+
+  test('custom and edited captures retain warning-based selection', () {
+    final RegExpDefinition custom =
+        RegExpDefinition.createCustomRegExpDefinition(
+          'Currency',
+          r'(?<currency>CAD)',
+        );
+    final RegExpDefinition edited =
+        RegExpDefinition.createPredefinedRegExpDefinition(
+          PredefinedRegExpDefinition.currency,
+        ).copyWith(source: r'(?<currency>CAD)');
+    for (final RegExpDefinition extractor in <RegExpDefinition>[
+      custom,
+      edited,
+    ]) {
+      for (final List<String> tokens in <List<String>>[
+        <String>[],
+        <String>['USD', r'$'],
+      ]) {
+        expect(
+          TransactionActionController.isCaptureCompatible(
+            extractor.copyWith(currencyTokens: tokens),
+            'currency',
+            'CAD',
+            TransactionField.currency,
+          ),
+          isTrue,
+        );
+      }
+    }
   });
 }

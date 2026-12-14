@@ -16,6 +16,14 @@ enum PredefinedRegExpDefinition {
   currency,
 }
 
+const Map<PredefinedRegExpDefinition, String>
+_currencyPatterns = <PredefinedRegExpDefinition, String>{
+  PredefinedRegExpDefinition.amount:
+      r'(?:^|\s)(?=(?:(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3})\s*\d|\d(?:[.,\s\d]*\d)?\s*(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3})(?=$|\s|[.,])))(?:(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3})\s*)?(?<amount>\d(?:[.,\s\d]*\d)?)(?:\s*(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3}))?(?=$|\s|[.,])',
+  PredefinedRegExpDefinition.currency:
+      r'(?:^|\s)(?=(?:(?:[A-Z]{3}|[^\w\s\d.,]{1,3})\s*\d|\d(?:[.,\s\d]*\d)?\s*(?:[A-Z]{3}|[^\w\s\d.,]{1,3})(?=$|\s|[.,])))(?<preCurrency>(?:[A-Z]{3}|[^\w\s\d.,]{1,3})?)\s*\d(?:[.,\s\d]*\d)?\s*(?<postCurrency>(?:[A-Z]{3}|[^\w\s\d.,]{1,3})?)(?=$|\s|[.,])',
+};
+
 extension PredefinedRegExpDefinitionDetails on PredefinedRegExpDefinition {
   String get displayName => switch (this) {
     PredefinedRegExpDefinition.notificationTitle => 'Notification title',
@@ -41,9 +49,9 @@ extension PredefinedRegExpDefinitionDetails on PredefinedRegExpDefinition {
     PredefinedRegExpDefinition.notificationMessage => r'(?<message>[\s\S]+)',
     PredefinedRegExpDefinition.notificationDate => r'(?<date>[\s\S]+)',
     PredefinedRegExpDefinition.amount =>
-      r'(?:^|\s)(?=(?:(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3})\s*\d|\d(?:[.,\s\d]*\d)?\s*(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3})(?=$|\s|[.,])))(?:(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3})\s*)?(?<amount>\d(?:[.,\s\d]*\d)?)(?:\s*(?:[A-Z]{3}|[A-Z]{0,2}[^\w\s\d.,]{1,3}))?(?=$|\s|[.,])',
+      _currencyPatterns[PredefinedRegExpDefinition.amount]!,
     PredefinedRegExpDefinition.currency =>
-      r'(?:^|\s)(?=(?:(?:[A-Z]{3}|[^\w\s\d.,]{1,3})\s*\d|\d(?:[.,\s\d]*\d)?\s*(?:[A-Z]{3}|[^\w\s\d.,]{1,3})(?=$|\s|[.,])))(?<preCurrency>(?:[A-Z]{3}|[^\w\s\d.,]{1,3})?)\s*\d(?:[.,\s\d]*\d)?\s*(?<postCurrency>(?:[A-Z]{3}|[^\w\s\d.,]{1,3})?)(?=$|\s|[.,])',
+      _currencyPatterns[PredefinedRegExpDefinition.currency]!,
   };
 
   String get defaultDescription => switch (this) {
@@ -64,6 +72,40 @@ final String predefinedRegExp = PredefinedRegExpDefinition.amount.source;
 
 class RegExpDefinition {
   static const int maximumCustomInputLength = 16 * 1024;
+  static const String _possibleCurrencyMarker =
+      r'(?:[A-Za-z]{0,2}\p{Sc}|[A-Z]{2,3}|[A-Z][a-z]|[a-z]{2,3})';
+  static const String _diagnosticNumber =
+      r'(?:\d{1,3}(?:[., \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)';
+  static const Set<String> _nonCurrencyLabels = <String>{
+    'ID',
+    'PIN',
+    'REF',
+    'OTP',
+    'CVV',
+    'CVC',
+    'NO',
+    'NR',
+    'AM',
+    'PM',
+  };
+  static const String _markerGap = r'[ \t\u00a0\u202f]*';
+  static final RegExp _currencySymbol = RegExp(r'\p{Sc}', unicode: true);
+  static final List<RegExp> _possibleCurrencyAmounts = <RegExp>[
+    RegExp(
+      r'(?:^|\s)(?<marker>'
+      '$_possibleCurrencyMarker)(?<gap>$_markerGap)'
+      '$_diagnosticNumber'
+      r'(?=$|\s|[.,!?;:)](?!\d))',
+      unicode: true,
+    ),
+    RegExp(
+      r'(?:^|\s)'
+      '$_diagnosticNumber(?<gap>$_markerGap)'
+      '(?<marker>$_possibleCurrencyMarker)'
+      r'(?=$|\s|[.,!?;:)])',
+      unicode: true,
+    ),
+  ];
 
   RegExpDefinition._(
     this.id,
@@ -74,8 +116,9 @@ class RegExpDefinition {
     this.isRequiredForMatch,
     this.predefinedType,
     this.sampleOverride,
-    this.input,
-  );
+    this.input, [
+    this.currencyTokens,
+  ]);
 
   static RegExpDefinition createPredefinedRegExpDefinition(
     PredefinedRegExpDefinition predefinedType, {
@@ -83,6 +126,7 @@ class RegExpDefinition {
     bool isRequiredForMatch = false,
     NotificationSample? sampleOverride,
     NotificationExtractorInput? input,
+    List<String>? currencyTokens,
   }) {
     return RegExpDefinition._(
       _newId(),
@@ -94,6 +138,7 @@ class RegExpDefinition {
       predefinedType,
       sampleOverride,
       _resolveInput(predefinedType, input ?? predefinedType.input),
+      currencyTokens,
     );
   }
 
@@ -127,6 +172,40 @@ class RegExpDefinition {
   final PredefinedRegExpDefinition? predefinedType;
   final NotificationSample? sampleOverride;
   final NotificationExtractorInput input;
+  final List<String>? currencyTokens;
+
+  bool get usesCurrencyCatalogue =>
+      !hasUserDefinedPattern && _currencyPatterns.containsKey(predefinedType);
+
+  String get evaluationSource {
+    final List<String>? tokens = currencyTokens;
+    if (!usesCurrencyCatalogue || tokens == null) return regExpSource;
+    final List<String> sorted =
+        tokens.where((String token) => token.isNotEmpty).toSet().toList()
+          ..sort((String a, String b) => b.length.compareTo(a.length));
+    if (sorted.isEmpty) return r'(?!)';
+    final String marker = '(?:${sorted.map(RegExp.escape).join('|')})';
+    final String prefix = predefinedType == PredefinedRegExpDefinition.currency
+        ? '(?:(?<preCurrency>$marker)'
+              r'\s*)?'
+        : '(?:$marker'
+              r'\s*)?';
+    final String suffix = predefinedType == PredefinedRegExpDefinition.currency
+        ? r'(?:\s*'
+              '(?<postCurrency>$marker))?'
+        : r'(?:\s*'
+              '$marker)?';
+    final String amount = predefinedType == PredefinedRegExpDefinition.amount
+        ? r'(?<amount>\d(?:[.,\s\d]*\d)?)'
+        : r'\d(?:[.,\s\d]*\d)?';
+    return r'(?:^|\s)'
+        '(?=(?:$marker'
+        r'\s*\d|\d(?:[.,\s\d]*\d)?\s*'
+        '$marker'
+        r'(?=$|\s|[.,])))'
+        '$prefix$amount$suffix'
+        r'(?=$|\s|[.,])';
+  }
 
   bool get hasUserDefinedPattern =>
       type == RegExpDefinitionType.custom ||
@@ -142,6 +221,7 @@ class RegExpDefinition {
     String? source,
     NotificationSample? sampleOverride,
     NotificationExtractorInput? input,
+    List<String>? currencyTokens,
   }) {
     return RegExpDefinition._(
       id,
@@ -153,6 +233,7 @@ class RegExpDefinition {
       predefinedType,
       sampleOverride ?? this.sampleOverride,
       _resolveInput(predefinedType, input ?? this.input),
+      currencyTokens ?? this.currencyTokens,
     );
   }
 
@@ -166,9 +247,19 @@ class RegExpDefinition {
     predefinedType,
     null,
     input,
+    currencyTokens,
   );
 
   RegExpEvaluationResult evaluate(NotificationContext context) {
+    if (usesCurrencyCatalogue && (currencyTokens?.isEmpty ?? false)) {
+      return const RegExpEvaluationResult(
+        hasMatches: false,
+        namedCaptures: <String, List<String>>{},
+        error:
+            'No enabled notification currencies are available. Open notification settings and refresh Recognized currencies.',
+        failure: RegExpEvaluationFailure.currencyCatalogueUnavailable,
+      );
+    }
     if (regExpSource.isEmpty) {
       return const RegExpEvaluationResult(
         hasMatches: false,
@@ -189,13 +280,17 @@ class RegExpDefinition {
 
     try {
       final List<RegExpMatch> matches = RegExp(
-        regExpSource,
+        evaluationSource,
       ).allMatches(extractorInput).toList();
       return RegExpEvaluationResult(
         hasMatches: matches.isNotEmpty,
         namedCaptures: _namedCaptures(matches),
         positionalCaptures: _positionalCaptures(matches),
         matches: matches,
+        possibleCurrencyMarkers:
+            matches.isEmpty && usesCurrencyCatalogue && currencyTokens != null
+            ? _findPossibleCurrencyMarkers(extractorInput)
+            : const <String>[],
       );
     } on FormatException catch (error) {
       return RegExpEvaluationResult(
@@ -205,6 +300,26 @@ class RegExpDefinition {
         failure: RegExpEvaluationFailure.invalidPattern,
       );
     }
+  }
+
+  List<String> _findPossibleCurrencyMarkers(String input) {
+    final Set<String> markers = <String>{};
+    for (final RegExp pattern in _possibleCurrencyAmounts) {
+      for (final RegExpMatch match in pattern.allMatches(input)) {
+        final String marker = match.namedGroup('marker')!;
+        if (currencyTokens!.contains(marker)) continue;
+        if (!_currencySymbol.hasMatch(marker)) {
+          if (_nonCurrencyLabels.contains(marker.toUpperCase())) continue;
+          // Spaced lowercase words such as "at" and "to" are ordinary prose.
+          if (marker == marker.toLowerCase() &&
+              match.namedGroup('gap')!.isNotEmpty) {
+            continue;
+          }
+        }
+        markers.add(marker);
+      }
+    }
+    return markers.toList();
   }
 
   String _inputFor(NotificationContext context) {
@@ -249,13 +364,15 @@ class RegExpDefinition {
     final PredefinedRegExpDefinition? predefinedType = _predefinedTypeFromJson(
       json,
     );
+    final String source =
+        json['source'] as String? ?? predefinedType?.source ?? '';
     return RegExpDefinition._(
       json['id'] as String? ?? _newId(),
       json['name'] as String,
       json['description'] as String? ??
           predefinedType?.defaultDescription ??
           '',
-      json['source'] as String? ?? predefinedType?.source ?? '',
+      source,
       type,
       json['isRequiredForMatch'] as bool? ?? false,
       predefinedType,

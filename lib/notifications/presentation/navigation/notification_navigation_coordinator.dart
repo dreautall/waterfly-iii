@@ -132,6 +132,7 @@ class NotificationNavigationCoordinator {
           historyStore: scope.historyStore,
           alertStore: alertStore,
           settingsStore: scope.settingsStore,
+          currencyCatalogue: scope.currencyCatalogue,
           accessSettingsLauncher: scope.accessSettingsLauncher,
           backupFileGateway: scope.backupFileGateway,
           debugTools: context.read<NotificationDebugTools?>(),
@@ -248,6 +249,8 @@ class NotificationNavigationCoordinator {
     BuildContext context,
     NotificationAlert alert,
   ) async {
+    await _scope?.currencyCatalogue?.load(refreshIfMissing: true);
+    if (!context.mounted) return;
     final ResolveNotificationAlertDefinitionResult resolution =
         await ResolveNotificationAlertDefinition(_definitionStore)(alert);
     if (resolution.status == ResolveNotificationAlertDefinitionStatus.failed) {
@@ -582,6 +585,8 @@ class NotificationNavigationCoordinator {
   ) async {
     final NotificationDefinition? original = entry.definition;
     if (original == null || !context.mounted) return;
+    await _scope?.currencyCatalogue?.load(refreshIfMissing: true);
+    if (!context.mounted) return;
     final List<NotificationDefinition> definitions;
     try {
       definitions = await _definitionStore.load();

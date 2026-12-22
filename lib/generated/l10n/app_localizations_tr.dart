@@ -9,6 +9,68 @@ class STr extends S {
   STr([String locale = 'tr']) : super(locale);
 
   @override
+  String get notificationStorageTitle => 'Notifications';
+
+  @override
+  String get notificationStorageUnavailable => 'Notification setup unavailable';
+
+  @override
+  String get notificationStorageDescription =>
+      'Waterfly cannot read its local notification database. Notification processing is paused.';
+
+  @override
+  String get notificationStorageAccessEnabled =>
+      'Notification access is enabled';
+
+  @override
+  String get notificationStorageAccessDisabled =>
+      'Notification access is not enabled';
+
+  @override
+  String get notificationStorageProcessorReady =>
+      'Background processor is responding';
+
+  @override
+  String get notificationStorageProcessorUnverified =>
+      'Background processor readiness is not confirmed';
+
+  @override
+  String get notificationStoragePaused => 'Processing is paused';
+
+  @override
+  String get notificationStorageOptions =>
+      'Retry first. If the problem persists, restore an exported configuration or start with an empty notification setup.';
+
+  @override
+  String get notificationStorageRetry => 'Retry';
+
+  @override
+  String get notificationStorageRestore => 'Restore configuration';
+
+  @override
+  String get notificationStorageFresh => 'Start fresh';
+
+  @override
+  String get notificationStorageUnaffected =>
+      'Your Firefly III transactions and login are unaffected.';
+
+  @override
+  String get notificationStorageDetails => 'Technical details';
+
+  @override
+  String notificationStorageDiagnostic(String code) {
+    return 'The notification database could not be opened.\nError: $code';
+  }
+
+  @override
+  String get notificationStorageConfirm =>
+      'Replace the local notification setup? Existing definitions, history and alerts will no longer be shown. The old database will be retained on this device. Your login and Firefly III transactions are unaffected. Restored definitions will ask you to confirm each transaction; automatic creation is disabled.';
+
+  @override
+  String get notificationStorageRestoreFailed =>
+      'The configuration could not be restored. Choose a valid Waterfly notification backup and try again. Your original database is retained on this device.';
+
+  @override
   String get accountRoleAssetCashWallet => 'Nakit Cüzdan';
 
   @override

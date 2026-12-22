@@ -104,13 +104,21 @@ public final class SecureStoragePersistencePlugin
                     persist();
                     result.success(null);
                     return;
+                case "syncNotificationGeneration":
+                    File pointer = context.getDatabasePath("waterfly_notifications.active");
+                    try (FileInputStream input = new FileInputStream(pointer)) {
+                        input.getFD().sync();
+                    }
+                    syncDirectory(pointer.getParentFile());
+                    result.success(null);
+                    return;
                 default:
                     result.notImplemented();
             }
         } catch (IOException | ErrnoException | RuntimeException error) {
             Log.e(TAG, "Secure-storage operation failed", error);
             result.error(
-                call.method.equals("persist")
+                (call.method.equals("persist") || call.method.equals("syncNotificationGeneration"))
                     ? "secure_storage_persistence_failed" : "secure_storage_lock_failed",
                 error.getMessage(),
                 null
@@ -119,7 +127,8 @@ public final class SecureStoragePersistencePlugin
     }
 
     private void acquire(String name, MethodChannel.Result result) {
-        if (!("operations".equals(name) || "notificationKey".equals(name))) {
+        if (!("operations".equals(name) || "notificationKey".equals(name)
+                || "notificationProcessing".equals(name))) {
             throw new IllegalArgumentException("Invalid secure-storage lock request.");
         }
         synchronized (LOCKS) {
@@ -177,6 +186,13 @@ public final class SecureStoragePersistencePlugin
                 input.getFD().sync();
             }
         }
+        syncDirectory(directory);
+        for (String name : PREFERENCES) {
+            checkBackup(directory, name);
+        }
+    }
+
+    private static void syncDirectory(File directory) throws IOException, ErrnoException {
         FileDescriptor descriptor = Os.open(directory.getPath(), OsConstants.O_RDONLY, 0);
         try {
             if (!OsConstants.S_ISDIR(Os.fstat(descriptor).st_mode)) {
@@ -185,9 +201,6 @@ public final class SecureStoragePersistencePlugin
             Os.fsync(descriptor);
         } finally {
             Os.close(descriptor);
-        }
-        for (String name : PREFERENCES) {
-            checkBackup(directory, name);
         }
     }
 

@@ -72,7 +72,12 @@ class FailingUndoDefinitionStore extends PageDefinitionStore {
 class FakeNotificationListenerStatusLoader
     implements NotificationListenerStatusLoader {
   FakeNotificationListenerStatusLoader([
-    this.status = const NotificationListenerStatus(true, true, true),
+    this.status = const NotificationListenerStatus(
+      true,
+      true,
+      true,
+      processorReady: true,
+    ),
   ]);
 
   NotificationListenerStatus status;
@@ -811,6 +816,7 @@ void main() {
               true,
               true,
               true,
+              processorReady: true,
             );
           },
         );

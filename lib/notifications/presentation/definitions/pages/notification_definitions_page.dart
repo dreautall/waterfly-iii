@@ -1,4 +1,5 @@
 import 'package:appcheck/appcheck.dart';
+import 'package:waterflyiii/notifications/presentation/health/notification_storage_gate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:waterflyiii/animations.dart';
@@ -120,8 +121,11 @@ class _NotificationDefinitionsPageState
         widget.postPermissionRequester ??
         scope?.postPermissionRequester ??
         const UnavailableNotificationPostPermissionRequester();
-    _load();
-    _healthViewModel?.load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _load();
+      _healthViewModel?.load();
+    });
   }
 
   Future<void> _load() async {
@@ -178,7 +182,13 @@ class _NotificationDefinitionsPageState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NotificationStorageGate(
+    builder: _buildContent,
+    storageErrors: <Object?>[_viewModel.error, _viewModel.migrationAlertsError],
+    onRecovered: _ownsViewModel ? _viewModel.load : null,
+  );
+
+  Widget _buildContent(BuildContext context) {
     final NotificationListenerHealthIssue? healthIssue =
         _healthViewModel?.issue;
     final bool showEmptyState =
@@ -810,6 +820,18 @@ class _NotificationServiceStatus extends StatelessWidget {
                 iconBackground: Theme.of(context).colorScheme.tertiaryContainer,
                 title: S.of(context).settingsNLListenerStoppedTitle,
                 subtitle: S.of(context).settingsNLListenerStoppedDescription,
+                actionLabel: S
+                    .of(context)
+                    .notificationsProcessingOpenAccessSettings,
+                onAction: onOpenSettings,
+              );
+            } else if (!snapshot.data!.processorReady) {
+              visual = _ServiceStatusVisual(
+                icon: Icons.sensors_off,
+                iconColor: Theme.of(context).colorScheme.onTertiaryContainer,
+                iconBackground: Theme.of(context).colorScheme.tertiaryContainer,
+                title: S.of(context).settingsNLServiceUnavailableTitle,
+                subtitle: S.of(context).notificationStorageProcessorUnverified,
                 actionLabel: S
                     .of(context)
                     .notificationsProcessingOpenAccessSettings,

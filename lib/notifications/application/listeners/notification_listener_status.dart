@@ -2,12 +2,14 @@ class NotificationListenerStatus {
   const NotificationListenerStatus(
     this.servicePermission,
     this.serviceRunning,
-    this.notificationPermission,
-  );
+    this.notificationPermission, {
+    this.processorReady = false,
+  });
 
   final bool servicePermission;
   final bool serviceRunning;
   final bool notificationPermission;
+  final bool processorReady;
 }
 
 abstract interface class NotificationListenerStatusLoader {

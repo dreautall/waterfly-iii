@@ -136,6 +136,108 @@ abstract class S {
     Locale('zh'),
   ];
 
+  /// Notification storage recovery page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationStorageTitle;
+
+  /// Heading when the local notification database cannot be opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification setup unavailable'**
+  String get notificationStorageUnavailable;
+
+  /// Explanation of unavailable notification storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Waterfly cannot read its local notification database. Notification processing is paused.'**
+  String get notificationStorageDescription;
+
+  /// Notification listener permission is granted; not a processor-health claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification access is enabled'**
+  String get notificationStorageAccessEnabled;
+
+  /// Notification listener permission is absent.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification access is not enabled'**
+  String get notificationStorageAccessDisabled;
+
+  /// Dart listener answered a live readiness probe.
+  ///
+  /// In en, this message translates to:
+  /// **'Background processor is responding'**
+  String get notificationStorageProcessorReady;
+
+  /// No positive processor readiness response was obtained.
+  ///
+  /// In en, this message translates to:
+  /// **'Background processor readiness is not confirmed'**
+  String get notificationStorageProcessorUnverified;
+
+  /// Notifications cannot be processed while storage is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing is paused'**
+  String get notificationStoragePaused;
+
+  /// Recovery options for unavailable notification storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry first. If the problem persists, restore an exported configuration or start with an empty notification setup.'**
+  String get notificationStorageOptions;
+
+  /// Retry opening notification storage without modifying it.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get notificationStorageRetry;
+
+  /// Restore an exported notification configuration into new storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore configuration'**
+  String get notificationStorageRestore;
+
+  /// Create empty notification storage after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Start fresh'**
+  String get notificationStorageFresh;
+
+  /// Scope reassurance for notification-only recovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Firefly III transactions and login are unaffected.'**
+  String get notificationStorageUnaffected;
+
+  /// Expandable storage error details.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get notificationStorageDetails;
+
+  /// Concise notification storage diagnostic without raw exceptions or device paths. The code is a stable, untranslated support identifier.
+  ///
+  /// In en, this message translates to:
+  /// **'The notification database could not be opened.\nError: {code}'**
+  String notificationStorageDiagnostic(String code);
+
+  /// Confirmation before replacing notification storage; old files are retained and restored definitions use confirmation mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the local notification setup? Existing definitions, history and alerts will no longer be shown. The old database will be retained on this device. Your login and Firefly III transactions are unaffected. Restored definitions will ask you to confirm each transaction; automatic creation is disabled.'**
+  String get notificationStorageConfirm;
+
+  /// Configuration selection or recovery action failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The configuration could not be restored. Choose a valid Waterfly notification backup and try again. Your original database is retained on this device.'**
+  String get notificationStorageRestoreFailed;
+
   /// Firefly Translation String: account_role_cashWalletAsset
   ///
   /// In en, this message translates to:

@@ -21,7 +21,7 @@ dependencies:
   timezone: ^0.11.0
   http: ^1.6.0
   cronet_http: ^1.10.3
-  cupertino_http: ^3.2.0
+  cupertino_http: ^3.3.0
   # flutter.dev
   path_provider: ^2.1.6
   shared_preferences: ^2.3.4
@@ -40,7 +40,7 @@ dependencies:
   flutter_secure_storage: ^11.0.0
   waterfly_secure_storage:
     path: packages/waterfly_secure_storage
-  provider: ^6.1.6
+  provider: ^6.1.2
   chopper: ^8.7.0
   infinite_scroll_pagination: ^6.0.0
   badges: ^4.0.1

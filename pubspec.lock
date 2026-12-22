@@ -293,10 +293,10 @@ packages:
     dependency: "direct main"
     description:
       name: cupertino_http
-      sha256: "997b9464b0c165bf56620b4a74c4bd74f496c7445400e72b751501e7404da1bf"
+      sha256: a600064b6723adb69e73aacdd18fee4bd58c478cbc41e0c3b12ec486c6305197
       url: "https://pub.dev"
     source: hosted
-    version: "3.2.0"
+    version: "3.3.0"
   cupertino_ui:
     dependency: transitive
     description:

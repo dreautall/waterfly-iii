@@ -33,6 +33,7 @@ dependencies:
   local_auth: ^3.0.3
   quick_actions: ^1.1.1
   image_picker: ^1.2.2
+  material_ui: 1.13.0
   # material.io
   dynamic_color: ^2.1.0
   material_color_utilities: ^0.13.0
@@ -57,12 +58,11 @@ dependencies:
   flutter_email_sender: ^11.2.0
   version: ^3.0.2
   stock: ^1.1.0
-  syncfusion_flutter_charts: ^35.2.15
+  syncfusion_flutter_charts: ^35.1.43
   flutter_timezone: ^5.0.0
-  flutter_sharing_intent: ^2.0.3
+  flutter_sharing_intent: ^3.1.1
   open_file: ^4.0.0
   expressions: ^0.2.5+3
-  material_ui: ^1.13.0
   android_file_picker: ^2.1.2
 dev_dependencies:
   flutter_lints: ^6.0.0

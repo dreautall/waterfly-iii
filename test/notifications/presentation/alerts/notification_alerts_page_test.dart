@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:waterflyiii/animations.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_alert_store.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_definition_store.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_health_service.dart';
@@ -66,6 +67,8 @@ class _RecoveryScope extends Fake implements NotificationFeatureScope {
   );
   @override
   final NotificationStorageController storageController;
+  @override
+  NotificationCurrencyCatalogue? get currencyCatalogue => null;
   @override
   final NotificationDefinitionsViewModel definitionsViewModel;
   @override

@@ -1,3 +1,8 @@
+import 'package:waterflyiii/notifications/application/settings/notification_processing_configuration_service.dart';
+import 'package:sqflite_sqlcipher/sqflite.dart';
+import 'package:waterflyiii/notifications/presentation/health/controllers/notification_storage_controller.dart';
+import 'package:waterflyiii/notifications/data/database/notification_database_provider.dart';
+import 'package:waterflyiii/notifications/data/database/notification_database_recovery.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_alert_store.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_definition_store.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_history_store.dart';
@@ -44,6 +49,7 @@ class NotificationFeatureScope {
         const UnavailableNotificationPostPermissionRequester(),
     this.backupFileGateway = const UnavailableNotificationBackupFileGateway(),
     this.currencyCatalogue,
+    this.storageController,
   });
 
   factory NotificationFeatureScope.encrypted({
@@ -66,6 +72,15 @@ class NotificationFeatureScope {
         );
     return NotificationFeatureScope(
       currencyCatalogue: catalogue,
+      storageController: NotificationStorageController(
+        probe: () => NotificationDatabaseProvider.verify(
+          NotificationDatabaseProvider.create(),
+        ),
+        isStorageFailure: (Object error) =>
+            error is DatabaseException || error is NotificationStorageException,
+        recover: (NotificationProcessingBackup? backup) =>
+            const NotificationDatabaseRecovery().recover(backup: backup),
+      ),
       definitionStore: stores.definitionStore,
       alertStore: stores.alertStore,
       historyStore: stores.historyStore,
@@ -120,4 +135,5 @@ class NotificationFeatureScope {
   final NotificationPostPermissionRequester postPermissionRequester;
   final NotificationBackupFileGateway backupFileGateway;
   final NotificationCurrencyCatalogue? currencyCatalogue;
+  final NotificationStorageController? storageController;
 }

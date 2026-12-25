@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:waterflyiii/notifications/presentation/health/notification_storage_gate.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -179,7 +180,13 @@ class _NotificationAlertsPageState extends State<NotificationAlertsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => NotificationStorageGate(
+    builder: _buildContent,
+    storageErrors: <Object?>[_viewModel.error],
+    onRecovered: _ownsViewModel ? _viewModel.refresh : null,
+  );
+
+  Widget _buildContent(BuildContext context) {
     return NotificationMenuTheme(
       child: Scaffold(
         extendBodyBehindAppBar: true,
@@ -438,13 +445,14 @@ class _NotificationAlertsPageState extends State<NotificationAlertsPage> {
     );
   }
 
-  void _reviewNotificationSetup() {
-    Navigator.of(context).push<void>(
+  Future<void> _reviewNotificationSetup() async {
+    await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext context) =>
             const NotificationDefinitionsPage(showAppBar: true),
       ),
     );
+    if (mounted) await _refresh();
   }
 
   bool _canOpenRule(NotificationAlert alert) =>

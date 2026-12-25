@@ -1,10 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:waterflyiii/animations.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_alert_store.dart';
 import 'package:waterflyiii/notifications/application/stores/notification_definition_store.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_health_service.dart';
+import 'package:waterflyiii/notifications/application/listeners/notification_listener_status.dart';
+import 'package:waterflyiii/notifications/application/listeners/notification_access_settings_launcher.dart';
+import 'package:waterflyiii/notifications/application/listeners/notification_post_permission_requester.dart';
+import 'package:waterflyiii/notifications/application/stores/notification_history_store.dart';
+import 'package:waterflyiii/notifications/application/definitions/save_notification_definition.dart';
 import 'package:waterflyiii/notifications/application/rules/notification_rule_operations.dart';
 import 'package:waterflyiii/notifications/domain/actions/notification_action.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
@@ -20,6 +26,11 @@ import 'package:waterflyiii/notifications/domain/transactions/transaction_field.
 import 'package:waterflyiii/notifications/domain/value_sources/literal_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/reg_exp_capture_value_source.dart';
 import 'package:waterflyiii/notifications/presentation/alerts/pages/notification_alerts_page.dart';
+import 'package:waterflyiii/notifications/notification_feature_scope.dart';
+import 'package:waterflyiii/notifications/presentation/alerts/controllers/notification_alerts_view_model.dart';
+import 'package:waterflyiii/notifications/presentation/definitions/controllers/notification_definitions_view_model.dart';
+import 'package:waterflyiii/notifications/presentation/history/controllers/recent_notifications_view_model.dart';
+import 'package:waterflyiii/notifications/presentation/health/controllers/notification_storage_controller.dart';
 import 'package:waterflyiii/notifications/presentation/definitions/pages/notification_definition_details_page.dart';
 import 'package:waterflyiii/notifications/presentation/extractors/pages/notification_extractor_details_page.dart';
 import 'package:waterflyiii/notifications/presentation/health/controllers/notification_listener_health_view_model.dart';
@@ -29,6 +40,68 @@ import 'package:waterflyiii/notifications/presentation/shared/notification_empty
 import 'package:waterflyiii/notifications/presentation/shared/notification_page_header.dart';
 
 import '../../support/in_memory_notification_stores.dart';
+
+class _RecoverableAlertStore extends FixedAlertStore {
+  _RecoverableAlertStore(this.unavailable) : super(const <NotificationAlert>[]);
+  final bool Function() unavailable;
+
+  @override
+  Future<List<NotificationAlert>> load() {
+    if (unavailable()) {
+      loadCount++;
+      return Future<List<NotificationAlert>>.error(
+        StateError('Storage unavailable'),
+      );
+    }
+    return super.load();
+  }
+}
+
+class _RecoveryScope extends Fake implements NotificationFeatureScope {
+  _RecoveryScope(
+    this.storageController,
+    this.definitionsViewModel,
+    this.alertsViewModel,
+    this.healthViewModel,
+  );
+  @override
+  final NotificationStorageController storageController;
+  @override
+  final NotificationDefinitionsViewModel definitionsViewModel;
+  @override
+  final NotificationAlertsViewModel alertsViewModel;
+  @override
+  final NotificationListenerHealthViewModel healthViewModel;
+  @override
+  final NotificationAlertStore alertStore = InMemoryNotificationAlertStore();
+  @override
+  late final NotificationRuleOperations ruleOperations =
+      NotificationRuleOperations(definitionStore);
+  @override
+  final NotificationDefinitionStore definitionStore =
+      InMemoryNotificationDefinitionStore();
+  @override
+  RecentNotificationsViewModel get recentNotificationsViewModel =>
+      _RecentModel();
+  @override
+  NotificationListenerStatusLoader get listenerStatusLoader =>
+      const UnavailableNotificationListenerStatusLoader();
+  @override
+  NotificationHistoryStore get historyStore => _HistoryStore();
+  @override
+  NotificationAccessSettingsLauncher get accessSettingsLauncher =>
+      const UnavailableNotificationAccessSettingsLauncher();
+  @override
+  NotificationPostPermissionRequester get postPermissionRequester =>
+      const UnavailableNotificationPostPermissionRequester();
+}
+
+class _HistoryStore extends Fake implements NotificationHistoryStore {}
+
+class _RecentModel extends Fake implements RecentNotificationsViewModel {
+  @override
+  Future<void> refresh() async {}
+}
 
 class InMemoryDefinitionStore implements NotificationDefinitionStore {
   InMemoryDefinitionStore(this.definitions, {this.loadError});
@@ -91,6 +164,166 @@ class FixedAlertStore implements NotificationAlertStore {
 }
 
 void main() {
+  testWidgets(
+    'Review setup reloads private Alerts after recovery on the pushed route',
+    (WidgetTester tester) async {
+      bool unavailable = false;
+      final FixedAlertStore displayedStore =
+          FixedAlertStore(<NotificationAlert>[
+            NotificationAlert.failure(
+              kind: NotificationAlertKind.actionFailed,
+              operation: 'Old generation operation',
+              message: 'Old generation alert',
+            ),
+          ]);
+      final InMemoryDefinitionStore definitions = InMemoryDefinitionStore(
+        const <NotificationDefinition>[],
+      );
+      final InMemoryNotificationListenerHealthStore healthStore =
+          InMemoryNotificationListenerHealthStore(
+            NotificationListenerHealthIssue(
+              firstOccurredAt: DateTime.utc(2026, 10, 1),
+              lastOccurredAt: DateTime.utc(2026, 10, 1),
+              occurrenceCount: 1,
+            ),
+          );
+      final NotificationStorageController controller =
+          NotificationStorageController(
+            probe: () async {
+              if (unavailable) throw StateError('Storage unavailable');
+            },
+            recover: (_) async {
+              displayedStore.alerts.clear();
+              unavailable = false;
+            },
+          );
+      final NotificationListenerHealthViewModel health =
+          NotificationListenerHealthViewModel(
+            store: healthStore,
+            service: NotificationListenerHealthService(
+              store: healthStore,
+              definitionStore: definitions,
+            ),
+          );
+      final _RecoveryScope scope = _RecoveryScope(
+        controller,
+        NotificationDefinitionsViewModel(
+          definitions,
+          SaveNotificationDefinition(definitions),
+        ),
+        NotificationAlertsViewModel(
+          FixedAlertStore(const <NotificationAlert>[]),
+        ),
+        health,
+      );
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        Provider<NotificationFeatureScope>.value(
+          value: scope,
+          child: MaterialApp(
+            localizationsDelegates: S.localizationsDelegates,
+            supportedLocales: S.supportedLocales,
+            home: NotificationAlertsPage(
+              alertStore: displayedStore,
+              definitionStore: definitions,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(displayedStore.loadCount, 1);
+      unavailable = true;
+      await tester.tap(find.text('Review setup'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notification setup unavailable'), findsOneWidget);
+      await tester.ensureVisible(find.text('Start fresh'));
+      await tester.tap(find.text('Start fresh'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Start fresh'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notification setup unavailable'), findsNothing);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(displayedStore.loadCount, 2);
+      expect(
+        find.text('No notification alerts need your attention.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'successful recovery reloads the Alerts model created by explicit stores',
+    (WidgetTester tester) async {
+      bool unavailable = true;
+      final _RecoverableAlertStore displayedStore = _RecoverableAlertStore(
+        () => unavailable,
+      );
+      final InMemoryDefinitionStore definitions = InMemoryDefinitionStore(
+        const <NotificationDefinition>[],
+      );
+      final InMemoryNotificationListenerHealthStore healthStore =
+          InMemoryNotificationListenerHealthStore();
+      final NotificationStorageController controller =
+          NotificationStorageController(
+            probe: () async {
+              if (unavailable) throw StateError('Storage unavailable');
+            },
+            recover: (_) async => unavailable = false,
+          );
+      final NotificationListenerHealthViewModel health =
+          NotificationListenerHealthViewModel(
+            store: healthStore,
+            service: NotificationListenerHealthService(
+              store: healthStore,
+              definitionStore: definitions,
+            ),
+          );
+      final _RecoveryScope scope = _RecoveryScope(
+        controller,
+        NotificationDefinitionsViewModel(
+          definitions,
+          SaveNotificationDefinition(definitions),
+        ),
+        NotificationAlertsViewModel(
+          FixedAlertStore(const <NotificationAlert>[]),
+        ),
+        health,
+      );
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        Provider<NotificationFeatureScope>.value(
+          value: scope,
+          child: MaterialApp(
+            localizationsDelegates: S.localizationsDelegates,
+            supportedLocales: S.supportedLocales,
+            home: NotificationAlertsPage(
+              alertStore: displayedStore,
+              definitionStore: definitions,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(displayedStore.loadCount, 1);
+      expect(find.text('Notification setup unavailable'), findsOneWidget);
+      await tester.ensureVisible(find.text('Start fresh'));
+      await tester.tap(find.text('Start fresh'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Start fresh'));
+      await tester.pumpAndSettle();
+      expect(displayedStore.loadCount, 2);
+      expect(find.text('Notification setup unavailable'), findsNothing);
+      expect(
+        find.text('No notification alerts need your attention.'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('defers initial alert loading until navigation completes', (
     WidgetTester tester,
   ) async {

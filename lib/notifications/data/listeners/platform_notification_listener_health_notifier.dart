@@ -27,6 +27,7 @@ class PlatformNotificationListenerHealthNotifier
             'Persistent status alerts when notification processing is unavailable.',
         importance: Importance.high,
         priority: Priority.high,
+        onlyAlertOnce: true,
         ongoing: true,
         autoCancel: false,
       ),

@@ -20,23 +20,17 @@ class NotificationListenerRegistrationService {
   final NotificationListenerRegistrationGateway _gateway;
   final NotificationListenerEntryPoint _callback;
 
-  bool _registered = false;
   Future<bool>? _registrationInProgress;
 
   Future<bool> ensureRegistered() {
-    if (_registered) return Future<bool>.value(true);
     return _registrationInProgress ??= _register();
   }
 
   Future<bool> _register() async {
     try {
-      if (!_gateway.isSupported || !await _gateway.isAccessGranted()) {
-        return false;
-      }
-      await _gateway.requestPermissionsIfDenied();
+      if (!_gateway.isSupported) return false;
       await _gateway.initialize(_callback);
-      _registered = true;
-      return true;
+      return await _gateway.isAccessGranted();
     } finally {
       _registrationInProgress = null;
     }

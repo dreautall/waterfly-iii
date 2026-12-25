@@ -41,12 +41,98 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Continue'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Apply'), findsNothing);
     expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    await tester.enterText(
+      find.byKey(const Key('sample-notification-title')),
+      '   ',
+    );
+    await tester.enterText(
+      find.byKey(const Key('sample-notification-body')),
+      ' \n ',
+    );
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    expect(
       find.text(
         'Enter a representative notification title, message, and received time to preview your extractors and rules.',
       ),
       findsOneWidget,
     );
   });
+
+  for (final bool titleOnly in <bool>[true, false]) {
+    final String field = titleOnly ? 'title' : 'body';
+    testWidgets('saves a $field-only sample with the other field empty', (
+      WidgetTester tester,
+    ) async {
+      SampleNotificationInput? result;
+      final DateTime receivedAt = DateTime(2026, 9, 23, 13, 47);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => TextButton(
+                onPressed: () async {
+                  result = await showDialog<SampleNotificationInput>(
+                    context: context,
+                    builder: (BuildContext context) =>
+                        SampleNotificationEditorDialog(
+                          title: '',
+                          body: '',
+                          receivedAt: receivedAt,
+                          editorContext:
+                              SampleNotificationEditorContext.definition,
+                        ),
+                  );
+                },
+                child: const Text('Open editor'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open editor'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(Key('sample-notification-$field')),
+        '  Payment received  ',
+      );
+      await tester.enterText(
+        find.byKey(Key('sample-notification-${titleOnly ? 'body' : 'title'}')),
+        '   ',
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+
+      expect(result, isNotNull);
+      expect(result!.title, titleOnly ? 'Payment received' : '');
+      expect(result!.body, titleOnly ? '' : 'Payment received');
+      expect(result!.receivedAt, receivedAt);
+    });
+
+    testWidgets('reopens a $field-only sample as an editable existing sample', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        sampleDialog(
+          title: titleOnly ? 'Payment received' : '',
+          body: titleOnly ? '' : 'Payment received',
+        ),
+      );
+      expect(find.text('Change sample notification'), findsOneWidget);
+      final Finder apply = find.widgetWithText(FilledButton, 'Apply');
+      expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
+      await tester.enterText(find.byKey(Key('sample-notification-$field')), '');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+    });
+  }
 
   testWidgets('labels a complete sample as a change', (
     WidgetTester tester,

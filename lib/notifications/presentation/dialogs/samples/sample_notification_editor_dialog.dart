@@ -74,9 +74,9 @@ class _SampleNotificationEditorDialogState
   Widget build(BuildContext context) {
     final bool hasExistingSample =
         widget.hasExistingSample ??
-        (widget.title.trim().isNotEmpty && widget.body.trim().isNotEmpty);
+        (widget.title.trim().isNotEmpty || widget.body.trim().isNotEmpty);
     final bool isComplete =
-        _titleController.text.trim().isNotEmpty &&
+        _titleController.text.trim().isNotEmpty ||
         _bodyController.text.trim().isNotEmpty;
     return AlertDialog(
       title: _paneTransition(

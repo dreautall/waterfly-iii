@@ -7,7 +7,7 @@ const MethodChannel _channel = MethodChannel(
   'waterflyiii/secure_storage_persistence',
 );
 
-enum SecureStorageLock { operations, notificationKey }
+enum SecureStorageLock { operations, notificationKey, notificationProcessing }
 
 final Map<SecureStorageLock, Future<void>> _pendingLocks =
     <SecureStorageLock, Future<void>>{};

@@ -1,4 +1,8 @@
-enum RegExpEvaluationFailure { invalidPattern, inputTooLong }
+enum RegExpEvaluationFailure {
+  invalidPattern,
+  inputTooLong,
+  currencyCatalogueUnavailable,
+}
 
 class RegExpEvaluationResult {
   const RegExpEvaluationResult({
@@ -8,6 +12,7 @@ class RegExpEvaluationResult {
     this.matches = const <RegExpMatch>[],
     this.error,
     this.failure,
+    this.possibleCurrencyMarkers = const <String>[],
   });
 
   final bool hasMatches;
@@ -16,6 +21,9 @@ class RegExpEvaluationResult {
   final List<RegExpMatch> matches;
   final String? error;
   final RegExpEvaluationFailure? failure;
+
+  /// Advisory candidates, not confirmed currency matches or evaluation failures.
+  final List<String> possibleCurrencyMarkers;
 
   bool get isPatternValid => failure != RegExpEvaluationFailure.invalidPattern;
 

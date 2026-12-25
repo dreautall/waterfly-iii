@@ -115,6 +115,22 @@ class _ExtractorDetailsContentState extends State<ExtractorDetailsContent> {
           bodyContent: _highlightedSampleText(_sample.body, isTitle: false),
           timestampContent: _highlightedSampleTimestamp(),
         ),
+        if (widget.extractor.usesCurrencyCatalogue &&
+            widget.extractor.currencyTokens != null) ...<Widget>[
+          const SizedBox(height: 8),
+          MessageStatusCard(
+            status: MessageStatus.informational,
+            message: S.of(context).notificationsCurrenciesExtractorDescription,
+          ),
+        ],
+        if (evaluation?.failure ==
+            RegExpEvaluationFailure.currencyCatalogueUnavailable) ...<Widget>[
+          const SizedBox(height: 8),
+          MessageStatusCard(
+            status: MessageStatus.warning,
+            message: S.of(context).notificationsCurrenciesUnavailable,
+          ),
+        ],
         if (evaluation?.failure ==
             RegExpEvaluationFailure.inputTooLong) ...<Widget>[
           const SizedBox(height: 8),

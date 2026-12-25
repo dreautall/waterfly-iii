@@ -76,7 +76,10 @@ class _WaterflyAppState extends State<WaterflyApp> {
   final SettingsProvider _settingsProvider = SettingsProvider();
   final LayoutProvider _layoutProvider = LayoutProvider();
   late final NotificationFeatureScope _notificationFeatureScope =
-      NotificationFeatureScope.encrypted(currencyResolver: _currencyResolver);
+      NotificationFeatureScope.encrypted(
+        currencyResolver: _currencyResolver,
+        firefly: _fireflyService,
+      );
   late final NotificationDebugTools? _notificationDebugTools = widget
       .notificationDebugToolsFactory
       ?.call(_notificationFeatureScope);
@@ -267,6 +270,7 @@ class _WaterflyAppState extends State<WaterflyApp> {
   @override
   void dispose() {
     unawaited(_resourceLabels.close());
+    _notificationFeatureScope.currencyCatalogue?.dispose();
     _fireflyService.dispose();
     _settingsProvider.dispose();
     _layoutProvider.dispose();

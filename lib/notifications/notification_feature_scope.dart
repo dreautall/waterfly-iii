@@ -16,6 +16,9 @@ import 'package:waterflyiii/notifications/application/listeners/notification_pos
 import 'package:waterflyiii/notifications/application/definitions/save_notification_definition.dart';
 import 'package:waterflyiii/notifications/application/rules/notification_rule_operations.dart';
 import 'package:waterflyiii/notifications/application/resources/firefly_currency_resolver.dart';
+import 'package:waterflyiii/auth.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
+import 'package:waterflyiii/notifications/data/resources/notification_currency_catalogue.dart';
 import 'package:waterflyiii/notifications/data/listeners/platform_notification_access_settings_launcher.dart';
 import 'package:waterflyiii/notifications/data/listeners/notification_listener_status_loader.dart';
 import 'package:waterflyiii/notifications/data/listeners/platform_notification_listener_health_notifier.dart';
@@ -45,14 +48,19 @@ class NotificationFeatureScope {
     this.postPermissionRequester =
         const UnavailableNotificationPostPermissionRequester(),
     this.backupFileGateway = const UnavailableNotificationBackupFileGateway(),
+    this.currencyCatalogue,
     this.storageController,
   });
 
   factory NotificationFeatureScope.encrypted({
     FireflyCurrencyResolver? currencyResolver,
+    FireflyService? firefly,
   }) {
+    final NotificationCurrencyCatalogue catalogue =
+        createNotificationCurrencyCatalogue(firefly ?? FireflyService());
     final NotificationStoreBundle stores = NotificationStoreBundle.encrypted(
       currencyResolver: currencyResolver,
+      currencyTokensLoader: catalogue.readTokens,
     );
     final NotificationRuleOperations ruleOperations =
         NotificationRuleOperations(stores.definitionStore);
@@ -63,6 +71,7 @@ class NotificationFeatureScope {
           notifier: const PlatformNotificationListenerHealthNotifier(),
         );
     return NotificationFeatureScope(
+      currencyCatalogue: catalogue,
       storageController: NotificationStorageController(
         probe: () => NotificationDatabaseProvider.verify(
           NotificationDatabaseProvider.create(),
@@ -125,5 +134,6 @@ class NotificationFeatureScope {
   final NotificationAccessSettingsLauncher accessSettingsLauncher;
   final NotificationPostPermissionRequester postPermissionRequester;
   final NotificationBackupFileGateway backupFileGateway;
+  final NotificationCurrencyCatalogue? currencyCatalogue;
   final NotificationStorageController? storageController;
 }

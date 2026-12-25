@@ -45,7 +45,13 @@ class _ExtractorMatchResultsState extends State<ExtractorMatchResults> {
         MessageStatusCard(
           status: MessageStatus.warning,
           title: S.of(context).notificationsExtractorNoSampleMatch,
-          message: S.of(context).notificationsExtractorNoSampleMatchMessage,
+          message: widget.evaluation.possibleCurrencyMarkers.isNotEmpty
+              ? S
+                    .of(context)
+                    .notificationsCurrenciesPossibleUnrecognized(
+                      widget.evaluation.possibleCurrencyMarkers.join(', '),
+                    )
+              : S.of(context).notificationsExtractorNoSampleMatchMessage,
         )
       else
         ..._matchCards(),

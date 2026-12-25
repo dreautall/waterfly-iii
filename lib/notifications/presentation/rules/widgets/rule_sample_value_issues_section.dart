@@ -167,6 +167,14 @@ class RuleSampleValueIssuesSection extends StatelessWidget {
         S.of(context).notificationsExtractorInvalidPattern,
       RegExpEvaluationFailure.inputTooLong =>
         S.of(context).notificationsExtractorInputTooLong,
+      RegExpEvaluationFailure.currencyCatalogueUnavailable =>
+        S.of(context).notificationsCurrenciesUnavailable,
+      null when evaluation.possibleCurrencyMarkers.isNotEmpty =>
+        S
+            .of(context)
+            .notificationsCurrenciesPossibleUnrecognized(
+              evaluation.possibleCurrencyMarkers.join(', '),
+            ),
       null when !evaluation.hasMatches =>
         S.of(context).notificationsExtractorNoSampleMatch,
       null =>

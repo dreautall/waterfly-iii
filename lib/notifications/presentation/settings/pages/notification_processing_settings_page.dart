@@ -7,6 +7,9 @@ import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
+import 'package:waterflyiii/notifications/application/resources/firefly_currency_resolver.dart';
+import 'package:waterflyiii/notifications/presentation/settings/pages/notification_currencies_page.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_access_settings_launcher.dart';
 import 'package:waterflyiii/notifications/application/settings/notification_processing_configuration_service.dart';
 import 'package:waterflyiii/notifications/application/settings/notification_backup_file_gateway.dart';
@@ -34,6 +37,7 @@ class NotificationProcessingSettingsPage extends StatefulWidget {
         const UnavailableNotificationAccessSettingsLauncher(),
     this.backupFileGateway = const UnavailableNotificationBackupFileGateway(),
     this.debugTools,
+    this.currencyCatalogue,
   });
 
   final NotificationDefinitionStore definitionStore;
@@ -43,6 +47,7 @@ class NotificationProcessingSettingsPage extends StatefulWidget {
   final NotificationAccessSettingsLauncher accessSettingsLauncher;
   final NotificationBackupFileGateway backupFileGateway;
   final NotificationDebugTools? debugTools;
+  final NotificationCurrencyCatalogue? currencyCatalogue;
 
   @override
   State<NotificationProcessingSettingsPage> createState() =>
@@ -78,6 +83,7 @@ class _NotificationProcessingSettingsPageState
 
   Future<void> _loadInitialSettings() async {
     try {
+      await widget.currencyCatalogue?.load();
       await _viewModel.load();
     } finally {
       if (mounted) setState(() => _isInitialLoadPending = false);
@@ -189,6 +195,45 @@ class _NotificationProcessingSettingsPageState
           ],
         ),
         const SizedBox(height: 24),
+        if (widget.currencyCatalogue
+            case final NotificationCurrencyCatalogue catalogue) ...<Widget>[
+          NotificationSettingsSection(
+            title: S.of(context).notificationsCurrenciesSection,
+            description: S.of(context).notificationsCurrenciesDescription,
+            children: <Widget>[
+              NotificationSettingsActionCard(
+                icon: Icons.currency_exchange_outlined,
+                title: S.of(context).notificationsCurrenciesTitle,
+                trailing: const Padding(
+                  padding: EdgeInsetsDirectional.only(end: 16),
+                  child: Icon(Icons.chevron_right),
+                ),
+                subtitle: catalogue.snapshot == null
+                    ? S.of(context).notificationsCurrenciesNeverSynced
+                    : S
+                          .of(context)
+                          .notificationsCurrenciesSummary(
+                            catalogue.snapshot!.currencies
+                                .where(
+                                  (FireflyCurrency currency) =>
+                                      currency.enabled,
+                                )
+                                .length,
+                          ),
+                onTap: () async {
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext context) =>
+                          NotificationCurrenciesPage(catalogue: catalogue),
+                    ),
+                  );
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+        ],
         NotificationSettingsSection(
           title: S.of(context).notificationsProcessingStoredDataTitle,
           description: S

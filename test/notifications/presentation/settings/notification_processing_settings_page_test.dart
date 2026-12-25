@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_access_settings_launcher.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
+import 'package:waterflyiii/notifications/presentation/settings/pages/notification_currencies_page.dart';
 import 'package:waterflyiii/notifications/application/listeners/notification_listener_status.dart';
 import 'package:waterflyiii/notifications/data/database/notification_database_provider.dart';
 import 'package:waterflyiii/notifications/notification_feature_scope.dart';
@@ -21,6 +23,7 @@ import 'package:waterflyiii/notifications/debug/notification_debug_tools.dart';
 import 'package:waterflyiii/notifications/presentation/settings/pages/notification_processing_settings_page.dart';
 
 import '../../support/in_memory_notification_stores.dart';
+import '../../../support/fake_notification_currency_catalogue.dart';
 
 class _HistoryStore implements NotificationHistoryStore {
   _HistoryStore([List<NotificationHistoryEntry>? entries])
@@ -125,6 +128,55 @@ class _StorageScope extends Fake implements NotificationFeatureScope {
 }
 
 void main() {
+  testWidgets(
+    'opens the read-only currency page from settings and updates its summary',
+    (WidgetTester tester) async {
+      final FakeCurrencyCatalogueGateway gateway =
+          FakeCurrencyCatalogueGateway();
+      final NotificationCurrencyCatalogue catalogue =
+          NotificationCurrencyCatalogue(
+            gateway: gateway,
+            store: FakeCurrencyCatalogueStore(),
+          );
+      addTearDown(catalogue.dispose);
+      await tester.binding.setSurfaceSize(const Size(430, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: S.localizationsDelegates,
+          supportedLocales: S.supportedLocales,
+          home: NotificationProcessingSettingsPage(
+            definitionStore: InMemoryNotificationDefinitionStore(),
+            historyStore: _HistoryStore(),
+            alertStore: InMemoryNotificationAlertStore(),
+            settingsStore: _SettingsStore(),
+            currencyCatalogue: catalogue,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(gateway.fetchCount, 0);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Recognized currencies'),
+            matching: find.byType(ElevatedButton),
+          ),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Recognized currencies'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationCurrenciesPage), findsOneWidget);
+      expect(find.text('RM'), findsOneWidget);
+      expect(gateway.fetchCount, 1);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('3 currencies'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   for (final Object failure in <Object>[
     const NotificationStorageException('history pruning failed'),
     StateError('unrelated load failure'),

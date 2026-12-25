@@ -9,6 +9,99 @@ class SEs extends S {
   SEs([String locale = 'es']) : super(locale);
 
   @override
+  String get notificationsCurrenciesTitle => 'Recognized currencies';
+
+  @override
+  String get notificationsCurrenciesExtractorDescription =>
+      'This preset uses the saved Recognized currencies list. Editing its regular expression switches to a custom pattern that does not use that list.';
+
+  @override
+  String notificationsCurrenciesPossibleUnrecognized(String markers) {
+    return 'Possible unrecognized currency: $markers. No recognized currency matched the number beside it. Check the codes and symbols enabled in Firefly III, then refresh Recognized currencies in notification settings.';
+  }
+
+  @override
+  String get notificationsCurrenciesSection => 'Currency recognition';
+
+  @override
+  String get notificationsCurrenciesDescription =>
+      'These codes and symbols help find amounts in notifications. They come from your connected Firefly III server.';
+
+  @override
+  String get notificationsCurrenciesSource => 'Synced from Firefly III';
+
+  @override
+  String get notificationsCurrenciesNeverSynced => 'No saved currency list yet';
+
+  @override
+  String notificationsCurrenciesUpdated(String date) {
+    return 'Last updated $date';
+  }
+
+  @override
+  String get notificationsCurrenciesRefresh => 'Refresh from Firefly';
+
+  @override
+  String get notificationsCurrenciesRefreshPolicy =>
+      'Refreshes automatically when you open this page if the list is over 24 hours old. A saved copy is used offline. If no saved list is available, notification processing tries to fetch it automatically.';
+
+  @override
+  String get notificationsCurrenciesLoadFailure =>
+      'Could not load currencies from Firefly III. Check your connection and try refreshing again.';
+
+  @override
+  String get notificationsCurrenciesRefreshFailure =>
+      'Could not refresh currencies. The last saved list is still in use.';
+
+  @override
+  String get notificationsCurrenciesUnavailable =>
+      'No enabled currencies are available for notification recognition. Open Recognized currencies in notification settings and refresh after enabling currencies in Firefly III.';
+
+  @override
+  String get notificationsCurrenciesEnabled => 'Currencies';
+
+  @override
+  String get notificationsCurrenciesColumns =>
+      'Currency code on the left, configured symbol on the right.';
+
+  @override
+  String get notificationsCurrenciesDisabled => 'Disabled currencies';
+
+  @override
+  String get notificationsCurrenciesDisabledDescription =>
+      'Shown for reference only. These currencies are not used to recognize notification amounts.';
+
+  @override
+  String get notificationsCurrenciesSharedSymbol => 'Shared symbol';
+
+  @override
+  String get notificationsCurrenciesSharedExplanation =>
+      'Shared symbols do not uniquely identify a currency. Use a currency code or a fixed currency in your rule.';
+
+  @override
+  String get notificationsCurrenciesManageTitle =>
+      'Something missing or incorrect?';
+
+  @override
+  String get notificationsCurrenciesManageDescription =>
+      'Edit or enable the currency in Firefly III, then refresh this list. Currencies cannot be edited here.';
+
+  @override
+  String get notificationsCurrenciesNoSymbol => 'No symbol';
+
+  @override
+  String notificationsCurrenciesSummary(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count currencies',
+      one: '1 currency',
+      zero: 'No currencies',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get notificationStorageTitle => 'Notifications';
 
   @override

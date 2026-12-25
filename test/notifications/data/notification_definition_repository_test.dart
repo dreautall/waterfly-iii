@@ -1,6 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:waterflyiii/notifications/application/definitions/notification_definition_preset_factory.dart';
+import 'package:waterflyiii/notifications/application/migrations/pending_notification_migration_completion_service.dart';
+import 'package:waterflyiii/notifications/application/processing/notification_definition_processor.dart';
+import 'package:waterflyiii/notifications/application/resources/firefly_currency_resolver.dart';
+import 'package:waterflyiii/notifications/application/resources/notification_currency_catalogue.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
 import 'package:waterflyiii/notifications/data/migrations/legacy_notification_definition_migrator.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_definition.dart';
@@ -13,6 +18,21 @@ import 'package:waterflyiii/notifications/domain/actions/notification_action.dar
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
 import 'package:waterflyiii/notifications/domain/transactions/transaction_field.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/firefly_resource_value_source.dart';
+import 'package:waterflyiii/notifications/application/stores/notification_definition_store.dart';
+import 'package:waterflyiii/notifications/domain/alerts/notification_alert.dart';
+import 'package:waterflyiii/notifications/domain/planning/transaction_creation_mode.dart';
+
+import '../../support/fake_notification_currency_catalogue.dart';
+import '../support/in_memory_notification_stores.dart';
+
+class _CurrencyGateway implements FireflyCurrencyGateway {
+  const _CurrencyGateway(this.currencies);
+
+  final List<FireflyCurrency> currencies;
+
+  @override
+  Future<List<FireflyCurrency>> search(String query) async => currencies;
+}
 
 class InMemoryNotificationDefinitionStorage
     implements NotificationDefinitionStorage {
@@ -61,6 +81,15 @@ class ConcurrentInitializationStorage
     await _initialReadsCompleted.future;
     return existing;
   }
+}
+
+class _AtomicStorage extends InMemoryNotificationDefinitionStorage
+    implements AtomicNotificationDefinitionStorage {
+  @override
+  Future<T> mutate<T>(
+    NotificationDefinitionStorageMutation<T> Function(Map<String, dynamic>)
+    mutation,
+  ) async => mutation(data!).value;
 }
 
 class InMemoryNotificationDefinitionMigrator
@@ -135,6 +164,305 @@ class FailingWriteNotificationDefinitionStorage
 
 void main() {
   group('NotificationDefinitionRepository', () {
+    test(
+      'defers pending migration before processor recovery and completes on the next delivery',
+      () async {
+        final FakeCurrencyCatalogueGateway gateway =
+            FakeCurrencyCatalogueGateway();
+        final FakeCurrencyCatalogueStore currencyStore =
+            FakeCurrencyCatalogueStore();
+        final NotificationCurrencyCatalogue catalogue =
+            NotificationCurrencyCatalogue(
+              gateway: gateway,
+              store: currencyStore,
+            );
+        addTearDown(catalogue.dispose);
+        final _AtomicStorage storage = _AtomicStorage();
+        final NotificationDefinitionRepository repository =
+            NotificationDefinitionRepository(
+              storage,
+              currencyTokensLoader: catalogue.readTokens,
+            );
+        const NotificationDefinitionPresetFactory presets =
+            NotificationDefinitionPresetFactory();
+        final List<RegExpDefinition> extractors = presets.basicExtractors();
+        final NotificationDefinition pending = NotificationDefinition(
+          id: 'legacy:com.example.bank',
+          applicationId: 'com.example.bank',
+          name: 'Example Bank',
+          extractors: extractors,
+          rules: const <NotificationRule>[],
+          sharedActions: presets.standardTransactionRule(extractors).actions,
+          extractorMode: NotificationExtractorMode.basic,
+          transactionCreationMode: TransactionCreationMode.prompt,
+          requiresMigrationReview: true,
+          migrationReviewIssues: const <NotificationMigrationIssue>{
+            NotificationMigrationIssue.sampleMissing,
+          },
+        );
+        await repository.save(<NotificationDefinition>[pending]);
+        final Map<String, dynamic>? initialData = storage.data;
+        final InMemoryNotificationAlertStore alerts =
+            InMemoryNotificationAlertStore(<NotificationAlert>[
+              NotificationAlert.failure(
+                kind: NotificationAlertKind.migrationNeedsReview,
+                operation: 'Reviewing imported notification settings',
+                message: 'A sample is needed.',
+                definitionId: pending.id,
+                applicationId: pending.applicationId,
+                migrationIssue: NotificationMigrationIssue.sampleMissing,
+              ),
+            ]);
+        final PendingNotificationMigrationCompletionService completion =
+            PendingNotificationMigrationCompletionService(
+              definitionStore: repository,
+              alertStore: alerts,
+              currencyResolver: FireflyCurrencyResolver(
+                _CurrencyGateway(gateway.currencies),
+              ),
+            );
+        final NotificationContext notification = NotificationContext(
+          applicationId: pending.applicationId,
+          title: 'Card payment',
+          body: 'USD 12.50',
+          receivedAt: DateTime(2026, 12, 14),
+        );
+        final List<NotificationDefinition> registered = await repository.load();
+        expect(registered.single.extractors.first.currencyTokens, isEmpty);
+
+        final PendingNotificationMigrationCompletionResult deferred =
+            await completion.complete(notification);
+
+        expect(deferred.attempted, isFalse);
+        expect(storage.data, same(initialData));
+        expect(
+          PendingNotificationMigrationCompletionService.isPendingAutomaticCompletion(
+            (await repository.load()).single,
+          ),
+          isTrue,
+        );
+        expect(
+          alerts.alerts.map((NotificationAlert alert) => alert.migrationIssue),
+          <NotificationMigrationIssue>[
+            NotificationMigrationIssue.sampleMissing,
+          ],
+        );
+
+        final NotificationDefinitionProcessor processor =
+            NotificationDefinitionProcessor(
+              repository,
+              alertStore: alerts,
+              currencyCatalogue: catalogue,
+            );
+        expect(
+          await processor.process(notification, definitions: registered),
+          isEmpty,
+        );
+        expect(gateway.fetchCount, 1);
+        final PendingNotificationMigrationCompletionResult completed =
+            await completion.complete(notification);
+        expect(completed.attempted, isTrue);
+        expect(
+          completed.definition?.status,
+          NotificationDefinitionStatus.ready,
+        );
+        expect(completed.definition?.migrationReviewIssues, isEmpty);
+        expect(alerts.alerts, isEmpty);
+        expect(
+          (await processor.process(
+            notification,
+          )).single.evaluation.effectiveTransactionIntent,
+          isNotNull,
+        );
+      },
+    );
+
+    for (final String catalogueState in <String>[
+      'saved',
+      'missing',
+      'offline',
+      'empty',
+    ]) {
+      test(
+        'missing-settings migration uses $catalogueState catalogue without unbound presets',
+        () async {
+          DateTime now = DateTime.utc(2026, 12, 14);
+          final FakeCurrencyCatalogueGateway gateway =
+              FakeCurrencyCatalogueGateway();
+          final FakeCurrencyCatalogueStore currencyStore =
+              FakeCurrencyCatalogueStore();
+          if (catalogueState == 'saved' || catalogueState == 'empty') {
+            currencyStore.snapshots[gateway.connection] =
+                NotificationCurrencySnapshot(
+                  updatedAt: now,
+                  currencies: catalogueState == 'saved'
+                      ? gateway.currencies
+                      : const <FireflyCurrency>[],
+                );
+          }
+          if (catalogueState == 'offline') {
+            gateway.failure = StateError('offline');
+          }
+          final NotificationCurrencyCatalogue catalogue =
+              NotificationCurrencyCatalogue(
+                gateway: gateway,
+                store: currencyStore,
+                clock: () => now,
+              );
+          addTearDown(catalogue.dispose);
+          final _AtomicStorage storage = _AtomicStorage();
+          final NotificationDefinitionRepository repository =
+              NotificationDefinitionRepository(
+                storage,
+                currencyTokensLoader: catalogue.readTokens,
+              );
+          const NotificationDefinition pending = NotificationDefinition(
+            id: 'legacy:com.example.bank',
+            applicationId: 'com.example.bank',
+            name: 'Example Bank',
+            extractors: <RegExpDefinition>[],
+            rules: <NotificationRule>[],
+            requiresMigrationReview: true,
+            migrationReviewIssues: <NotificationMigrationIssue>{
+              NotificationMigrationIssue.missingSettings,
+            },
+          );
+          await repository.save(const <NotificationDefinition>[pending]);
+          final InMemoryNotificationAlertStore alerts =
+              InMemoryNotificationAlertStore();
+          final PendingNotificationMigrationCompletionService completion =
+              PendingNotificationMigrationCompletionService(
+                definitionStore: repository,
+                alertStore: alerts,
+                currencyTokensLoader: catalogue.ensureTokens,
+                currencyResolver: FireflyCurrencyResolver(
+                  _CurrencyGateway(gateway.currencies),
+                ),
+              );
+          final NotificationContext notification = NotificationContext(
+            applicationId: pending.applicationId,
+            title: 'Card payment',
+            body: 'RM12.50',
+            receivedAt: now,
+          );
+          final Map<String, dynamic>? initialData = storage.data;
+          PendingNotificationMigrationCompletionResult result = await completion
+              .complete(notification);
+
+          if (catalogueState == 'offline' || catalogueState == 'empty') {
+            expect(result.attempted, isFalse);
+            expect(storage.data, same(initialData));
+            final NotificationDefinition deferred =
+                (await repository.load()).single;
+            expect(deferred.extractors, isEmpty);
+            expect(deferred.sampleBody, isNull);
+            expect(
+              PendingNotificationMigrationCompletionService.isPendingAutomaticCompletion(
+                deferred,
+              ),
+              isTrue,
+            );
+            expect(deferred.migrationReviewIssues, <NotificationMigrationIssue>{
+              NotificationMigrationIssue.missingSettings,
+            });
+            expect(
+              alerts.alerts.any(
+                (NotificationAlert alert) =>
+                    alert.migrationIssue ==
+                    NotificationMigrationIssue.amountNotFound,
+              ),
+              isFalse,
+            );
+            gateway.failure = null;
+            if (catalogueState == 'empty') {
+              await catalogue.load(forceRefresh: true);
+            } else {
+              now = now.add(const Duration(minutes: 5));
+            }
+            result = await completion.complete(notification);
+          }
+
+          expect(result.attempted, isTrue);
+          expect(result.definition?.status, NotificationDefinitionStatus.ready);
+          expect(result.definition?.migrationReviewIssues, isEmpty);
+          expect(result.definition?.sampleBody, 'RM12.50');
+          expect(
+            result.definition!.extractors.every(
+              (RegExpDefinition extractor) =>
+                  extractor.currencyTokens?.contains('RM') ?? false,
+            ),
+            isTrue,
+          );
+          expect(
+            gateway.fetchCount,
+            catalogueState == 'saved'
+                ? 0
+                : catalogueState == 'offline'
+                ? 2
+                : 1,
+          );
+          final NotificationDefinition reloaded =
+              (await repository.load()).single;
+          final List<ProcessedNotificationDefinition> processed =
+              await NotificationDefinitionProcessor(
+                repository,
+                alertStore: alerts,
+                currencyCatalogue: catalogue,
+              ).process(
+                notification,
+                definitions: <NotificationDefinition>[reloaded],
+              );
+          expect(
+            processed.single.evaluation.effectiveTransactionIntent,
+            isNotNull,
+          );
+          expect(alerts.alerts, isEmpty);
+        },
+      );
+    }
+
+    test(
+      'unreadable currency tokens do not block loading or atomic edits',
+      () async {
+        final _AtomicStorage storage = _AtomicStorage();
+        final NotificationDefinitionRepository repository =
+            NotificationDefinitionRepository(
+              storage,
+              currencyTokensLoader: () async =>
+                  throw const FormatException('Corrupt catalogue'),
+            );
+        final RegExpDefinition custom =
+            RegExpDefinition.createCustomRegExpDefinition(
+              'Amount',
+              r'(?<amount>\d+)',
+            );
+        final NotificationDefinition definition = NotificationDefinition(
+          id: 'custom',
+          applicationId: 'bank',
+          name: 'Bank',
+          createdAt: DateTime(2026, 12, 11),
+          extractors: <RegExpDefinition>[custom],
+          rules: const <NotificationRule>[],
+        );
+        await repository.save(<NotificationDefinition>[definition]);
+        expect((await repository.load()).single.toJson(), definition.toJson());
+        await repository.mutate<void>((
+          List<NotificationDefinition> definitions,
+        ) {
+          definitions[0] = definitions.single.copyWith(name: 'Renamed');
+          return const NotificationDefinitionMutation<void>.changed(null);
+        });
+        expect((await repository.load()).single.name, 'Renamed');
+        await repository.mutate<void>((
+          List<NotificationDefinition> definitions,
+        ) {
+          definitions.clear();
+          return const NotificationDefinitionMutation<void>.changed(null);
+        });
+        expect(await repository.load(), isEmpty);
+      },
+    );
+
     // Verifies a first-time installation starts with no definitions instead of
     // failing on a missing preferences document.
     test('loads an empty list when no definitions have been stored', () async {
@@ -204,6 +532,51 @@ void main() {
       expect(restored.input, NotificationExtractorInput.title);
       expect(result.capturesFor('amount'), <String>['268.87']);
     });
+
+    test(
+      'binds the current catalogue after each reload without rewriting saved presets',
+      () async {
+        final InMemoryNotificationDefinitionStorage storage =
+            InMemoryNotificationDefinitionStorage();
+        List<String> tokens = <String>['MYR', 'RM'];
+        final NotificationDefinitionRepository repository =
+            NotificationDefinitionRepository(
+              storage,
+              currencyTokensLoader: () async => tokens,
+            );
+        final RegExpDefinition amount =
+            RegExpDefinition.createPredefinedRegExpDefinition(
+              PredefinedRegExpDefinition.amount,
+            );
+        final NotificationDefinition definition = NotificationDefinition(
+          id: 'bank',
+          applicationId: 'bank',
+          name: 'Bank',
+          createdAt: DateTime(2026, 12, 11),
+          extractors: <RegExpDefinition>[amount],
+          rules: <NotificationRule>[],
+        );
+        final NotificationContext notification = NotificationContext(
+          title: 'Transfer',
+          body: 'RM 1,000.00',
+          receivedAt: DateTime(2026, 12, 11),
+        );
+        await repository.save(<NotificationDefinition>[definition]);
+        final NotificationDefinition loaded = (await repository.load()).single;
+        expect(
+          loaded.extractors.single.evaluate(notification).capturesFor('amount'),
+          <String>['1,000.00'],
+        );
+        expect(loaded.toJson(), definition.toJson());
+        await repository.save(<NotificationDefinition>[loaded]);
+        tokens = <String>['USD', r'$'];
+        final RegExpDefinition rebound =
+            (await repository.load()).single.extractors.single;
+        expect(rebound.id, amount.id);
+        expect(rebound.regExpSource, amount.regExpSource);
+        expect(rebound.evaluate(notification).hasMatches, isFalse);
+      },
+    );
 
     test('restores edited predefined extractor patterns', () async {
       final InMemoryNotificationDefinitionStorage storage =

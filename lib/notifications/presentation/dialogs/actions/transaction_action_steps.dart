@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:waterflyiii/generated/l10n/app_localizations.dart';
 import 'package:waterflyiii/notifications/application/resources/firefly_currency_resolver.dart';
+import 'package:waterflyiii/notifications/domain/conditions/normalized_number.dart';
 import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
 import 'package:waterflyiii/notifications/domain/transactions/transaction_field.dart';
@@ -16,6 +17,58 @@ import 'package:waterflyiii/notifications/presentation/shared/notification_empty
 import 'package:waterflyiii/notifications/presentation/shared/notification_text_styles.dart';
 import 'package:waterflyiii/notifications/presentation/shared/message_status_card.dart';
 import 'package:waterflyiii/widgets/firefly_transaction_title_autocomplete.dart';
+
+class ActionAmountFormatStep extends StatelessWidget {
+  const ActionAmountFormatStep({
+    super.key,
+    required this.extractedValue,
+    required this.onSelected,
+  });
+
+  final String extractedValue;
+  final ValueChanged<TransactionAmountNumberFormat> onSelected;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    key: const ValueKey<String>('amount-format'),
+    shrinkWrap: true,
+    physics: const ClampingScrollPhysics(),
+    padding: const EdgeInsets.all(4),
+    children: TransactionAmountNumberFormat.values.map((
+      TransactionAmountNumberFormat format,
+    ) {
+      final String? normalized = normalizeTransactionAmount(
+        extractedValue,
+        format: format,
+      );
+      return DialogSelectorCard(
+        margin: const EdgeInsets.only(bottom: 8),
+        leading: const Icon(Icons.functions_outlined),
+        title: Text(_label(context, format)),
+        subtitle: Text(
+          normalized == null
+              ? S.of(context).notificationsAmountFormatUnavailable
+              : '$extractedValue → $normalized',
+          style: context.notificationSupportingText,
+        ),
+        trailing: normalized == null ? null : const Icon(Icons.chevron_right),
+        onTap: normalized == null ? null : () => onSelected(format),
+      );
+    }).toList(),
+  );
+
+  String _label(BuildContext context, TransactionAmountNumberFormat format) =>
+      switch (format) {
+        TransactionAmountNumberFormat.automatic =>
+          S.of(context).notificationsAmountFormatAutomatic,
+        TransactionAmountNumberFormat.decimalPoint =>
+          S.of(context).notificationsAmountFormatDecimalPoint,
+        TransactionAmountNumberFormat.decimalComma =>
+          S.of(context).notificationsAmountFormatDecimalComma,
+        TransactionAmountNumberFormat.noDecimal =>
+          S.of(context).notificationsAmountFormatNoDecimal,
+      };
+}
 
 class ActionFieldStep extends StatelessWidget {
   const ActionFieldStep({
@@ -484,6 +537,7 @@ IconData actionStepIcon(TransactionActionStep step, TransactionField? field) =>
       TransactionActionStep.currencyMatch => Icons.currency_exchange_outlined,
       TransactionActionStep.currencyResolution => Icons.sync_alt_outlined,
       TransactionActionStep.currencyDynamicPreview => Icons.preview_outlined,
+      TransactionActionStep.amountFormat => Icons.functions_outlined,
       TransactionActionStep.source => Icons.tune_outlined,
       TransactionActionStep.buildText => Icons.segment_outlined,
       TransactionActionStep.tags => fieldIcon(TransactionField.tag),

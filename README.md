@@ -19,6 +19,9 @@ also read the [FAQ](https://github.com/dreautall/waterfly-iii/blob/master/FAQ.md
   - Translation ready - [**help to translate via Crowdin**](https://crowdin.com/project/waterfly-iii)!
   - Listen to incoming notifications (e.g., from Google Pay or your banking app) and pre-fill
     transactions (*Android only*)
+    - Captured amounts offer Automatic, Decimal point, Decimal comma, and No decimals
+      formats with a preview. For KRW values such as `46,000`, choose No decimals to
+      resolve `46000`. Existing mappings retain automatic parsing until edited.
   - Option to require fingerprint to open the app
 - Dashboard
   - Five different charts charts for the current balance & recent history

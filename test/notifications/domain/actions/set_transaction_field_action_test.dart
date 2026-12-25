@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:waterflyiii/notifications/domain/actions/action_evaluation_result.dart';
 import 'package:waterflyiii/notifications/domain/actions/notification_action.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
+import 'package:waterflyiii/notifications/domain/conditions/normalized_number.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/evaluation_context.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/notification_formatting_preferences.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
@@ -15,6 +16,7 @@ import 'package:waterflyiii/notifications/domain/value_sources/composed_value_so
 import 'package:waterflyiii/notifications/domain/value_sources/currency_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/date_time_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/literal_value_source.dart';
+import 'package:waterflyiii/notifications/domain/value_sources/normalized_amount_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/reg_exp_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/value_source.dart';
 
@@ -218,6 +220,35 @@ void main() {
       expect(
         action.evaluate(context).patch?.values[TransactionField.amount],
         '0.001',
+      );
+    });
+
+    test('uses the configured format for a normalized amount capture', () {
+      final EvaluationContext captureContext = EvaluationContext(
+        notification: context.notification,
+        extractionResults: const <String, RegExpEvaluationResult>{
+          'payment': RegExpEvaluationResult(
+            hasMatches: true,
+            namedCaptures: <String, List<String>>{
+              'amount': <String>['46,000'],
+            },
+          ),
+        },
+      );
+      const SetTransactionFieldAction action = SetTransactionFieldAction(
+        target: TransactionField.amount,
+        valueSource: NormalizedAmountCaptureValueSource(
+          capture: RegExpCaptureValueSource(
+            extractorId: 'payment',
+            captureName: 'amount',
+          ),
+          numberFormat: TransactionAmountNumberFormat.noDecimal,
+        ),
+      );
+
+      expect(
+        action.evaluate(captureContext).patch?.values[TransactionField.amount],
+        '46000',
       );
     });
 

@@ -2665,6 +2665,8 @@ void main() {
     expect(richText('Match 2 - Group "amount"'), findsOneWidget);
     await tester.tap(richText('Match 2 - Group "amount"'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Automatic'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Needs review'), findsNothing);
     expect(find.byTooltip('Mark mapping as needing review'), findsNothing);

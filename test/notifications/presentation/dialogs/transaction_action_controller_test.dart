@@ -46,6 +46,38 @@ void main() {
     controller.dispose();
   });
 
+  test('clears amount capture on Back before selecting another match', () {
+    final TransactionActionController controller = TransactionActionController(
+      fixedField: TransactionField.amount,
+      captureOnly: true,
+    );
+    addTearDown(controller.dispose);
+    const RegExpCaptureValueSource first = RegExpCaptureValueSource(
+      extractorId: 'amount',
+      captureName: 'amount',
+      matchIndex: 0,
+    );
+    const RegExpCaptureValueSource second = RegExpCaptureValueSource(
+      extractorId: 'amount',
+      captureName: 'amount',
+      matchIndex: 1,
+    );
+    controller.setSourceMode(TransactionActionSourceMode.capture);
+    controller.selectAmountCapture(first, '46,000');
+    expect(controller.draft.step, TransactionActionStep.amountFormat);
+
+    controller.back();
+    expect(controller.draft.step, TransactionActionStep.source);
+    expect(controller.draft.field, TransactionField.amount);
+    expect(controller.draft.capture, isNull);
+    expect(controller.draft.extractedValue, isNull);
+
+    controller.selectAmountCapture(second, '600,650');
+    expect(controller.draft.step, TransactionActionStep.amountFormat);
+    expect(controller.draft.capture, second);
+    expect(controller.draft.extractedValue, '600,650');
+  });
+
   test('opens a fixed tag field directly on the tag step', () {
     final TransactionActionController controller = TransactionActionController(
       fixedField: TransactionField.tag,

@@ -9,6 +9,7 @@ import 'package:waterflyiii/notifications/application/resources/firefly_currency
 import 'package:waterflyiii/notifications/domain/actions/notification_action.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_tags_action.dart';
+import 'package:waterflyiii/notifications/domain/conditions/normalized_number.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
 import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 import 'package:waterflyiii/notifications/domain/transactions/transaction_field.dart';
@@ -16,6 +17,7 @@ import 'package:waterflyiii/notifications/domain/value_sources/currency_capture_
 import 'package:waterflyiii/notifications/domain/value_sources/composed_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/firefly_resource_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/literal_value_source.dart';
+import 'package:waterflyiii/notifications/domain/value_sources/normalized_amount_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/reg_exp_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/value_source.dart';
 import 'package:waterflyiii/notifications/presentation/dialogs/actions/transaction_action_controller.dart';
@@ -262,6 +264,10 @@ class _ActionValueSourceDialogState extends State<_ActionValueSourceDialog> {
   void _selectCapture(ExtractorCaptureSelection selection) {
     final TransactionField field = _controller.draft.field!;
     final RegExpCaptureValueSource capture = selection.toValueSource();
+    if (field == TransactionField.amount) {
+      _controller.selectAmountCapture(capture, selection.value);
+      return;
+    }
     if (field != TransactionField.currency &&
         field != TransactionField.date &&
         field != TransactionField.time) {
@@ -279,6 +285,18 @@ class _ActionValueSourceDialogState extends State<_ActionValueSourceDialog> {
         context,
       ).pop(_controller.buildDerivedDateTimeCapture(capture));
     }
+  }
+
+  void _selectAmountFormat(TransactionAmountNumberFormat numberFormat) {
+    _complete(
+      TransactionField.amount,
+      numberFormat == TransactionAmountNumberFormat.automatic
+          ? _controller.draft.capture!
+          : NormalizedAmountCaptureValueSource(
+              capture: _controller.draft.capture!,
+              numberFormat: numberFormat,
+            ),
+    );
   }
 
   void _saveLiteral() {
@@ -465,6 +483,7 @@ class _ActionValueSourceDialogState extends State<_ActionValueSourceDialog> {
             (widget.fixedField == null ||
                 draft.step == TransactionActionStep.currencyMatch ||
                 draft.step == TransactionActionStep.currencyDynamicPreview ||
+                draft.step == TransactionActionStep.amountFormat ||
                 (draft.step == TransactionActionStep.source &&
                     draft.field == TransactionField.currency) ||
                 draft.step == TransactionActionStep.buildText ||
@@ -569,6 +588,11 @@ class _ActionValueSourceDialogState extends State<_ActionValueSourceDialog> {
       onPickTime: _pickTime,
       onBuildText: _controller.selectBuildText,
     ),
+    TransactionActionStep.amountFormat => ActionAmountFormatStep(
+      key: const ValueKey<String>('action-amount-format'),
+      extractedValue: draft.extractedValue!,
+      onSelected: _selectAmountFormat,
+    ),
     TransactionActionStep.buildText => BuildTextStep(
       key: const ValueKey<String>('action-build-text-step'),
       parts: _composedParts,
@@ -614,6 +638,8 @@ class _ActionValueSourceDialogState extends State<_ActionValueSourceDialog> {
       S.of(context).notificationsCurrencyResolutionTitle,
     TransactionActionStep.currencyDynamicPreview =>
       S.of(context).notificationsCurrencyDynamicPreviewTitle,
+    TransactionActionStep.amountFormat =>
+      S.of(context).notificationsAmountFormatTitle,
     TransactionActionStep.buildText =>
       S.of(context).notificationsActionBuildText,
     TransactionActionStep.tags => S.of(context).transactionDialogTagsTitle,
@@ -633,6 +659,8 @@ class _ActionValueSourceDialogState extends State<_ActionValueSourceDialog> {
       S.of(context).notificationsCurrencyResolutionDescription,
     TransactionActionStep.currencyDynamicPreview =>
       S.of(context).notificationsCurrencyDynamicPreviewDescription,
+    TransactionActionStep.amountFormat =>
+      S.of(context).notificationsAmountFormatDescription,
     TransactionActionStep.buildText =>
       S.of(context).notificationsActionBuildTextDescription,
     TransactionActionStep.tags =>

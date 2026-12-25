@@ -3542,6 +3542,31 @@ class SHu extends S {
       'Enter a value to use for every matching notification.';
 
   @override
+  String get notificationsAmountFormatTitle => 'Choose amount format';
+
+  @override
+  String get notificationsAmountFormatDescription =>
+      'Choose how the separators in this captured amount should be read.';
+
+  @override
+  String get notificationsAmountFormatAutomatic => 'Automatic';
+
+  @override
+  String get notificationsAmountFormatDecimalPoint =>
+      'Decimal point (1,234.56)';
+
+  @override
+  String get notificationsAmountFormatDecimalComma =>
+      'Decimal comma (1.234,56)';
+
+  @override
+  String get notificationsAmountFormatNoDecimal => 'No decimals (46,000)';
+
+  @override
+  String get notificationsAmountFormatUnavailable =>
+      'This captured value does not match the selected format.';
+
+  @override
   String get notificationsActionBuildText => 'Build text';
 
   @override

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ca.dart';
@@ -97,7 +97,8 @@ abstract class S {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -105,7 +106,9 @@ abstract class S {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -5499,6 +5502,48 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Enter a value to use for every matching notification.'**
   String get notificationsActionLiteralDescription;
+
+  /// Title for choosing how separators in an extracted transaction amount are interpreted.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose amount format'**
+  String get notificationsAmountFormatTitle;
+
+  /// Description for choosing an extracted transaction amount format.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how the separators in this captured amount should be read.'**
+  String get notificationsAmountFormatDescription;
+
+  /// Amount format option that detects decimal and grouping separators automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get notificationsAmountFormatAutomatic;
+
+  /// Amount format option that treats a point as the decimal separator and a comma as the grouping separator.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimal point (1,234.56)'**
+  String get notificationsAmountFormatDecimalPoint;
+
+  /// Amount format option that treats a comma as the decimal separator and a point as the grouping separator.
+  ///
+  /// In en, this message translates to:
+  /// **'Decimal comma (1.234,56)'**
+  String get notificationsAmountFormatDecimalComma;
+
+  /// Amount format option that treats separators as thousands grouping.
+  ///
+  /// In en, this message translates to:
+  /// **'No decimals (46,000)'**
+  String get notificationsAmountFormatNoDecimal;
+
+  /// Preview text for an amount format that cannot parse the captured value.
+  ///
+  /// In en, this message translates to:
+  /// **'This captured value does not match the selected format.'**
+  String get notificationsAmountFormatUnavailable;
 
   /// Transaction action source label.
   ///

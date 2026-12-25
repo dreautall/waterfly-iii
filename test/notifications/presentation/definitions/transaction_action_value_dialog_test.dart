@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide MaterialApp;
@@ -11,11 +12,15 @@ import 'package:waterflyiii/notifications/domain/definitions/notification_contex
 import 'package:waterflyiii/notifications/domain/actions/notification_action.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_field_action.dart';
 import 'package:waterflyiii/notifications/domain/actions/set_transaction_tags_action.dart';
+import 'package:waterflyiii/notifications/domain/conditions/normalized_number.dart';
+import 'package:waterflyiii/notifications/domain/evaluation/evaluation_context.dart';
+import 'package:waterflyiii/notifications/domain/extractors/reg_exp_evaluation_result.dart';
 import 'package:waterflyiii/notifications/domain/extractors/reg_exp_definition.dart';
 import 'package:waterflyiii/notifications/domain/transactions/transaction_field.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/composed_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/currency_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/literal_value_source.dart';
+import 'package:waterflyiii/notifications/domain/value_sources/normalized_amount_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/notification_property_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/reg_exp_capture_value_source.dart';
 import 'package:waterflyiii/notifications/domain/value_sources/value_source.dart';
@@ -27,9 +32,12 @@ import 'package:waterflyiii/notifications/presentation/shared/notification_card_
 import 'package:waterflyiii/notifications/presentation/shared/message_status_card.dart';
 
 class MaterialApp extends material_ui.MaterialApp {
-  const MaterialApp({super.key, required super.home, super.theme})
+  const MaterialApp({super.key, required super.home, super.theme, super.locale})
     : super(
-        localizationsDelegates: S.localizationsDelegates,
+        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+          S.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
         supportedLocales: S.supportedLocales,
       );
 }
@@ -118,6 +126,346 @@ void main() {
     expect(isAmountCaptureValue('1.000,00'), isTrue);
     expect(isAmountCaptureValue('not an amount'), isFalse);
   });
+
+  testWidgets('requires a number format for captured amounts', (
+    WidgetTester tester,
+  ) async {
+    final RegExpDefinition extractor =
+        RegExpDefinition.createCustomRegExpDefinition(
+          'Korean amount',
+          r'(?<amount>\d[\d,]*)원\s*/',
+        );
+    NotificationAction? selectedAction;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => ElevatedButton(
+              onPressed: () async {
+                selectedAction = await selectTransactionAction(
+                  context,
+                  extractors: <RegExpDefinition>[extractor],
+                  notificationContext: NotificationContext(
+                    title: 'Card payment',
+                    body: '[일시불.승인] 46,000원 / 누적:600,650원',
+                    receivedAt: DateTime(2026, 9, 7),
+                  ),
+                  fixedField: TransactionField.amount,
+                );
+              },
+              child: const Text('Edit amount'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Edit amount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Extractor capture'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Korean amount').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose amount format'), findsOneWidget);
+    expect(find.text('46,000 → 46.000'), findsWidgets);
+    expect(find.text('46,000 → 46000'), findsWidgets);
+
+    await tester.tap(find.text('No decimals (46,000)'));
+    await tester.pumpAndSettle();
+
+    final NormalizedAmountCaptureValueSource source =
+        (selectedAction! as SetTransactionFieldAction).valueSource
+            as NormalizedAmountCaptureValueSource;
+    expect(source.numberFormat, TransactionAmountNumberFormat.noDecimal);
+  });
+
+  testWidgets('automatic amount selection preserves signed direct captures', (
+    WidgetTester tester,
+  ) async {
+    final RegExpDefinition extractor =
+        RegExpDefinition.createCustomRegExpDefinition(
+          'Signed amount',
+          r'(?<amount>-\d[\d,]*)',
+        );
+    NotificationAction? selectedAction;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => ElevatedButton(
+              onPressed: () async {
+                selectedAction = await selectTransactionAction(
+                  context,
+                  extractors: <RegExpDefinition>[extractor],
+                  notificationContext: NotificationContext(
+                    title: 'Card refund',
+                    body: '-46,000',
+                    receivedAt: DateTime(2026, 12, 20),
+                  ),
+                  fixedField: TransactionField.amount,
+                  captureOnly: true,
+                );
+              },
+              child: const Text('Edit amount'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Edit amount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Extractor capture'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Signed amount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Automatic'));
+    await tester.pumpAndSettle();
+
+    expect(
+      (selectedAction! as SetTransactionFieldAction).valueSource,
+      isA<RegExpCaptureValueSource>(),
+    );
+  });
+
+  testWidgets('disables invalid formats and returns to capture selection', (
+    WidgetTester tester,
+  ) async {
+    final RegExpDefinition extractor =
+        RegExpDefinition.createCustomRegExpDefinition(
+          'Amount capture',
+          r'(?<amount>[\d,]+)',
+        );
+    NotificationAction? selectedAction;
+    bool completed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => ElevatedButton(
+              onPressed: () async {
+                selectedAction = await selectTransactionAction(
+                  context,
+                  extractors: <RegExpDefinition>[extractor],
+                  notificationContext: NotificationContext(
+                    title: 'Card payment',
+                    body: '46,00',
+                    receivedAt: DateTime(2026, 12, 20),
+                  ),
+                  fixedField: TransactionField.amount,
+                  captureOnly: true,
+                );
+                completed = true;
+              },
+              child: const Text('Edit amount'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Edit amount'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Extractor capture'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Amount capture'));
+    await tester.pumpAndSettle();
+
+    final Finder invalidFormat = find.widgetWithText(
+      DialogSelectorCard,
+      'No decimals (46,000)',
+    );
+    expect(tester.widget<DialogSelectorCard>(invalidFormat).onTap, isNull);
+    expect(
+      find.descendant(
+        of: invalidFormat,
+        matching: find.text(
+          'This captured value does not match the selected format.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('No decimals (46,000)'));
+    await tester.pumpAndSettle();
+    expect(completed, isFalse);
+    expect(find.byType(ActionAmountFormatStep), findsOneWidget);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActionAmountFormatStep), findsNothing);
+    expect(find.text('Amount capture'), findsOneWidget);
+    await tester.tap(find.text('Amount capture'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActionAmountFormatStep), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(completed, isTrue);
+    expect(selectedAction, isNull);
+  });
+
+  testWidgets('edits and round-trips a persisted explicit amount format', (
+    WidgetTester tester,
+  ) async {
+    final RegExpDefinition extractor =
+        RegExpDefinition.createCustomRegExpDefinition(
+          'Amount capture',
+          r'(?<amount>[\d,]+)',
+        );
+    final NotificationContext notification = NotificationContext(
+      title: 'Card payment',
+      body: '46,000',
+      receivedAt: DateTime(2026, 12, 20),
+    );
+    final SetTransactionFieldAction original = SetTransactionFieldAction(
+      target: TransactionField.amount,
+      valueSource: NormalizedAmountCaptureValueSource(
+        capture: RegExpCaptureValueSource(
+          extractorId: extractor.id,
+          captureName: 'amount',
+          matchIndex: 0,
+        ),
+        numberFormat: TransactionAmountNumberFormat.noDecimal,
+      ),
+    );
+    final Map<String, dynamic> originalJson =
+        jsonDecode(jsonEncode(original.toJson())) as Map<String, dynamic>;
+    SetTransactionFieldAction saved = SetTransactionFieldAction.fromJson(
+      originalJson,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => ElevatedButton(
+              onPressed: () async {
+                final NotificationAction? selected =
+                    await selectTransactionAction(
+                      context,
+                      extractors: <RegExpDefinition>[extractor],
+                      notificationContext: notification,
+                      fixedField: TransactionField.amount,
+                      initialSource: saved.valueSource,
+                    );
+                if (selected is SetTransactionFieldAction) saved = selected;
+              },
+              child: const Text('Edit amount'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    for (final String choice in <String>[
+      'Cancel',
+      'Decimal point (1,234.56)',
+    ]) {
+      await tester.tap(find.text('Edit amount'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Extractor capture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Amount capture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      if (choice == 'Cancel') expect(saved.toJson(), originalJson);
+    }
+
+    final SetTransactionFieldAction restored =
+        SetTransactionFieldAction.fromJson(
+          jsonDecode(jsonEncode(saved.toJson())) as Map<String, dynamic>,
+        );
+    final NormalizedAmountCaptureValueSource source =
+        restored.valueSource as NormalizedAmountCaptureValueSource;
+    expect(source.numberFormat, TransactionAmountNumberFormat.decimalPoint);
+    expect(source.capture.toJson(), originalJson['valueSource']['capture']);
+    expect(
+      restored
+          .evaluate(
+            EvaluationContext(
+              notification: notification,
+              extractionResults: <String, RegExpEvaluationResult>{
+                extractor.id: extractor.evaluate(notification),
+              },
+            ),
+          )
+          .patch
+          ?.values[TransactionField.amount],
+      '46000',
+    );
+  });
+
+  for (final String language in <String>['de', 'ko']) {
+    testWidgets('renders amount format choices in $language locale', (
+      WidgetTester tester,
+    ) async {
+      final RegExpDefinition extractor =
+          RegExpDefinition.createCustomRegExpDefinition(
+            'Amount capture',
+            r'(?<amount>[\d,]+)',
+          );
+      NotificationAction? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: Locale(language),
+          home: Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => ElevatedButton(
+                onPressed: () async {
+                  selected = await selectTransactionAction(
+                    context,
+                    extractors: <RegExpDefinition>[extractor],
+                    notificationContext: NotificationContext(
+                      title: 'Card payment',
+                      body: '46,000',
+                      receivedAt: DateTime(2026, 12, 20),
+                    ),
+                    fixedField: TransactionField.amount,
+                    captureOnly: true,
+                  );
+                },
+                child: const Text('Edit amount'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final BuildContext context = tester.element(find.byType(Scaffold));
+      expect(Localizations.localeOf(context).languageCode, language);
+      expect(S.of(context).localeName, language);
+      final String cancel = MaterialLocalizations.of(context).cancelButtonLabel;
+      expect(cancel, isNot('Cancel'));
+      await tester.tap(find.text('Edit amount'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(S.of(context).notificationsActionExtractorCapture),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Amount capture'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(S.of(context).notificationsAmountFormatTitle),
+        findsOneWidget,
+      );
+      expect(find.text(cancel), findsOneWidget);
+      expect(
+        find.text(S.of(context).notificationsAmountFormatNoDecimal),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.text(S.of(context).notificationsAmountFormatNoDecimal),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        ((selected! as SetTransactionFieldAction).valueSource
+                as NormalizedAmountCaptureValueSource)
+            .numberFormat,
+        TransactionAmountNumberFormat.noDecimal,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('expands extractor choices when editing a currency mapping', (
     WidgetTester tester,

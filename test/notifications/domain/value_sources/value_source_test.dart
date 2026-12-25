@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:waterflyiii/notifications/domain/conditions/normalized_number.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/evaluation_context.dart';
 import 'package:waterflyiii/notifications/domain/evaluation/notification_formatting_preferences.dart';
 import 'package:waterflyiii/notifications/domain/definitions/notification_context.dart';
@@ -224,6 +225,95 @@ void main() {
         expect(
           ValueSource.fromJson(decoded).resolve(context),
           source.resolve(context),
+        );
+      }
+    });
+
+    test('persists an extracted amount number format', () {
+      const NormalizedAmountCaptureValueSource source =
+          NormalizedAmountCaptureValueSource(
+            capture: RegExpCaptureValueSource(
+              extractorId: 'payment',
+              captureName: 'amount',
+            ),
+            numberFormat: TransactionAmountNumberFormat.noDecimal,
+          );
+
+      final Map<String, dynamic> json = source.toJson();
+      final ValueSource restored = ValueSource.fromJson(json);
+
+      expect(json['numberFormat'], 'noDecimal');
+      expect(
+        restored,
+        isA<NormalizedAmountCaptureValueSource>().having(
+          (NormalizedAmountCaptureValueSource value) => value.numberFormat,
+          'numberFormat',
+          TransactionAmountNumberFormat.noDecimal,
+        ),
+      );
+      expect(
+        const NormalizedAmountCaptureValueSource(
+          capture: RegExpCaptureValueSource(
+            extractorId: 'payment',
+            captureName: 'amount',
+          ),
+        ).toJson(),
+        isNot(contains('numberFormat')),
+      );
+    });
+
+    test('normalizes grouped whole-number captures explicitly', () {
+      const NormalizedAmountCaptureValueSource source =
+          NormalizedAmountCaptureValueSource(
+            capture: RegExpCaptureValueSource(
+              extractorId: 'payment',
+              captureName: 'amount',
+            ),
+            numberFormat: TransactionAmountNumberFormat.noDecimal,
+          );
+      final EvaluationContext groupedContext = EvaluationContext(
+        notification: notification,
+        extractionResults: const <String, RegExpEvaluationResult>{
+          'payment': RegExpEvaluationResult(
+            hasMatches: true,
+            namedCaptures: <String, List<String>>{
+              'amount': <String>['46,000'],
+            },
+          ),
+        },
+      );
+
+      expect(source.resolve(groupedContext), '46000');
+      final Map<String, dynamic> legacyJson = source.toJson()
+        ..remove('numberFormat');
+      expect(
+        ValueSource.fromJson(legacyJson).resolve(groupedContext),
+        '46.000',
+      );
+    });
+
+    test('explicit amount formats preserve signs and reject invalid text', () {
+      expect(
+        NormalizedAmountCaptureValueSource.normalize(
+          '-46,000',
+          numberFormat: TransactionAmountNumberFormat.noDecimal,
+        ),
+        '-46000',
+      );
+      expect(
+        NormalizedAmountCaptureValueSource.normalize(
+          '+1.234,56',
+          numberFormat: TransactionAmountNumberFormat.decimalComma,
+        ),
+        '+1234.56',
+      );
+      for (final String invalid in <String>['46,00', '46x000', '1,234.567']) {
+        expect(
+          NormalizedAmountCaptureValueSource.normalize(
+            invalid,
+            numberFormat: TransactionAmountNumberFormat.noDecimal,
+          ),
+          isNull,
         );
       }
     });

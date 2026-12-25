@@ -12,6 +12,7 @@ enum TransactionActionSourceMode { capture, literal, firefly }
 enum TransactionActionStep {
   field,
   source,
+  amountFormat,
   buildText,
   tags,
   currencyResolution,
@@ -112,6 +113,18 @@ class TransactionActionController extends ChangeNotifier {
     );
   }
 
+  void selectAmountCapture(RegExpCaptureValueSource capture, String value) {
+    assert(_draft.field == TransactionField.amount);
+    _set(
+      _draft.copyWith(
+        capture: capture,
+        extractedValue: value,
+        step: TransactionActionStep.amountFormat,
+        isAdvancing: true,
+      ),
+    );
+  }
+
   void selectFixedCurrencyResolution() => _set(
     _draft.copyWith(
       step: TransactionActionStep.currencyMatch,
@@ -145,6 +158,14 @@ class TransactionActionController extends ChangeNotifier {
           ),
         );
       case TransactionActionStep.currencyDynamicPreview:
+        _set(
+          _draft.copyWith(
+            step: TransactionActionStep.source,
+            isAdvancing: false,
+            clearCapture: true,
+          ),
+        );
+      case TransactionActionStep.amountFormat:
         _set(
           _draft.copyWith(
             step: TransactionActionStep.source,

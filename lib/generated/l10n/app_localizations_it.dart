@@ -903,6 +903,13 @@ class SIt extends S {
       'Mostra tutti gli orari nel fuso orario del server. Questo simula il comportamento dell\'interfaccia web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Versione App';
 
   @override

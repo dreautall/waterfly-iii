@@ -879,6 +879,13 @@ class SKo extends S {
       '서버 시간대의 모든 시간을 표시합니다. 이는 웹 인터페이스의 동작을 모방합니다.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'App 버전';
 
   @override

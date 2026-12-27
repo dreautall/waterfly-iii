@@ -906,6 +906,13 @@ class SEs extends S {
       'Mostrar todas las horas en la zona horaria del servidor. Esto imita el comportamiento de la interfaz web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Versión de la aplicación';
 
   @override

@@ -912,6 +912,13 @@ class SPt extends S {
       'Mostrar todas as horas no fuso horário do servidor. Isto imita o comportamento da interface web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Versão da Aplicação';
 
   @override

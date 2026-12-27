@@ -197,6 +197,22 @@ class SettingsPageState extends State<SettingsPage>
             settings.useServerTime = value;
           },
         ),
+        // Show only active accounts
+        SwitchListTile.adaptive(
+          title: Text(S.of(context).settingsAccountsShowOnlyActive),
+          subtitle: Text(S.of(context).settingsAccountsShowOnlyActiveHelp),
+          value: settings.accountsShowOnlyActive,
+          secondary: CircleAvatar(
+            child: Icon(
+              settings.accountsShowOnlyActive
+                  ? Icons.visibility
+                  : Icons.visibility_outlined,
+            ),
+          ),
+          onChanged: (bool value) {
+            settings.accountsShowOnlyActive = value;
+          },
+        ),
         // Auto Tag
         SwitchListTile.adaptive(
           title: Text(S.of(context).settingsTag),

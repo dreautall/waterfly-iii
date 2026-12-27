@@ -901,6 +901,13 @@ class SSl extends S {
       'Prikaži vse čase v časovnem pasu strežnika. To posnema vedenje spletnega vmesnika.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Verzija aplikacije';
 
   @override

@@ -74,6 +74,7 @@ enum BoolSettings {
   billsShowOnlyActive,
   billsShowOnlyExpected,
   privacyMode,
+  accountsShowOnlyActive,
 }
 
 enum TransactionDateFilter {
@@ -193,6 +194,8 @@ class SettingsProvider with ChangeNotifier {
       _loaded ? _boolSettings[.billsShowOnlyActive] : false;
   bool get billsShowOnlyExpected =>
       _loaded ? _boolSettings[.billsShowOnlyExpected] : false;
+  bool get accountsShowOnlyActive =>
+      _loaded ? _boolSettings[.accountsShowOnlyActive] : false;
 
   bool _isSessionAuthed = false;
   bool get isSessionAuthed => _isSessionAuthed;
@@ -529,6 +532,8 @@ class SettingsProvider with ChangeNotifier {
       _setBool(.billsShowOnlyActive, enabled);
   set billsShowOnlyExpected(bool enabled) =>
       _setBool(.billsShowOnlyExpected, enabled);
+  set accountsShowOnlyActive(bool enabled) =>
+      _setBool(.accountsShowOnlyActive, enabled);
 
   void setPrivacyMode(bool enabled) {
     if (enabled == _isPrivacyMode) {

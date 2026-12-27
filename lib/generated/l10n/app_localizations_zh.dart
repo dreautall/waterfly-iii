@@ -881,6 +881,13 @@ class SZh extends S {
   String get settingsUseServerTimezoneHelp => '显示服务器时区中的所有时间。这模拟了 Web 端的行为。';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => '应用版本';
 
   @override
@@ -1851,6 +1858,12 @@ class SZhTw extends SZh {
 
   @override
   String get settingsUseServerTimezoneHelp => '以伺服器上的時區設定來顯示時間。這與網頁介面的行為相同。';
+
+  @override
+  String get settingsAccountsShowOnlyActive => '僅顯示啟用中的帳戶';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp => '在帳戶列表中隱藏已停用的帳戶。';
 
   @override
   String get settingsVersion => '版本';

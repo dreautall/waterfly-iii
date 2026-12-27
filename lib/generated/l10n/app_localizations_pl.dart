@@ -909,6 +909,13 @@ class SPl extends S {
       'Pokaż wszystkie czasy w strefie czasowej serwera. To naśladuje zachowanie interfejsu web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Wersja Aplikacji';
 
   @override

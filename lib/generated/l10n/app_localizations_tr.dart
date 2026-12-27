@@ -899,6 +899,13 @@ class STr extends S {
       'Tüm zamanları sunucu saat diliminde göster. Bu, web arayüzünün davranışını taklit eder.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Uygulama Sürümü';
 
   @override

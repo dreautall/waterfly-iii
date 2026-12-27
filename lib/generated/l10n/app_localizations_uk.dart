@@ -928,6 +928,13 @@ class SUk extends S {
       'Відображати час у часовому поясі сервера. Це повторює поведінку веб-інтерфейсу.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Версія додатку';
 
   @override

@@ -911,6 +911,13 @@ class SCa extends S {
       'Mostra totes les hores a la zona horària del servidor. Això mimetitza el comportament de la interfície web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Versió de l\'aplicació';
 
   @override

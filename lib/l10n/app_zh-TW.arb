@@ -1087,6 +1087,14 @@
     "@settingsUseServerTimezoneHelp": {
         "description": "Help text for the server timezone setting. Basically, if enabled, all times shown in the app match the time shown in the webinterface (which is always in the 'home' timezone). Please try to keep the translation short (max 3 lines)."
     },
+    "settingsAccountsShowOnlyActive": "僅顯示啟用中的帳戶",
+    "@settingsAccountsShowOnlyActive": {
+        "description": "Setting label to show only active accounts in the accounts list."
+    },
+    "settingsAccountsShowOnlyActiveHelp": "在帳戶列表中隱藏已停用的帳戶。",
+    "@settingsAccountsShowOnlyActiveHelp": {
+        "description": "Help text for the show only active accounts setting."
+    },
     "settingsVersion": "版本",
     "@settingsVersion": {
         "description": "Current App Version"

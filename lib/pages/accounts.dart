@@ -136,6 +136,7 @@ class _AccountDetailsState extends State<AccountDetails>
     with AutomaticKeepAliveClientMixin {
   final int _numberOfItemsPerRequest = 50;
   PagingState<int, AccountRead> _pagingState = PagingState<int, AccountRead>();
+  bool? _showOnlyActive;
 
   final Logger log = Logger("Pages.Accounts.Details");
 
@@ -144,6 +145,9 @@ class _AccountDetailsState extends State<AccountDetails>
 
     try {
       final FireflyIii api = context.read<FireflyService>().api;
+      final bool showOnlyActive = context
+          .read<SettingsProvider>()
+          .accountsShowOnlyActive;
 
       final int pageKey = (_pagingState.keys?.last ?? 0) + 1;
       log.finest(
@@ -156,8 +160,15 @@ class _AccountDetailsState extends State<AccountDetails>
       );
       apiThrowErrorIfEmpty(respAccounts, mounted ? context : null);
 
-      final List<AccountRead> accountList = respAccounts.body!.data;
-      final bool isLastPage = accountList.length < _numberOfItemsPerRequest;
+      final List<AccountRead> fetchedAccounts = respAccounts.body!.data;
+      final bool isLastPage = fetchedAccounts.length < _numberOfItemsPerRequest;
+      final List<AccountRead> accountList = showOnlyActive
+          ? fetchedAccounts
+                .where(
+                  (AccountRead account) => account.attributes.active ?? true,
+                )
+                .toList()
+          : fetchedAccounts;
 
       if (mounted) {
         setState(() {
@@ -190,6 +201,15 @@ class _AccountDetailsState extends State<AccountDetails>
 
     // For privacy mode
     context.watch<SettingsProvider>().privacyMode;
+
+    // Reset the list when the active-only filter changes
+    final bool showOnlyActive = context
+        .watch<SettingsProvider>()
+        .accountsShowOnlyActive;
+    if (_showOnlyActive != showOnlyActive) {
+      _showOnlyActive = showOnlyActive;
+      _pagingState = _pagingState.reset();
+    }
 
     return RefreshIndicator.adaptive(
       onRefresh: () => Future<void>.sync(

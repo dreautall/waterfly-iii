@@ -912,6 +912,13 @@ class SFr extends S {
       'Afficher tous les horaires dans le fuseau horaire du serveur. Cela reproduit le comportement de l\'interface web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Version de l’appli';
 
   @override

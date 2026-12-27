@@ -903,6 +903,13 @@ class SCs extends S {
       'Zobrazit všechny časy v časovém pásmu serveru. Toto napodobuje chování webového rozhraní.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Verze aplikace';
 
   @override

@@ -902,6 +902,13 @@ class SNl extends S {
       'Laat alle tijden zien in de server tijdzone. Dit geeft het gedrag van de webinterface weer.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'App versie';
 
   @override

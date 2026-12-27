@@ -912,6 +912,13 @@ class SRu extends S {
       'Показывать время по часовому поясу сервера. Имитирует веб-интерфейс.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Версия приложения';
 
   @override

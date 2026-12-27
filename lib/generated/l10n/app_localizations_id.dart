@@ -896,6 +896,13 @@ class SId extends S {
       'Tampilkan semua waktu dalam zona waktu server. Ini meniru perilaku antarmuka web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Versi Aplikasi';
 
   @override

@@ -905,6 +905,13 @@ class SRo extends S {
       'Afișează toate orele în fusul orar al serverului. Aceasta imită comportamentul interfeței web.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Versiune aplicaţie';
 
   @override

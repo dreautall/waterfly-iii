@@ -910,6 +910,13 @@ class SHu extends S {
       'Minden időpont megjelenítése a szerver időzónájában. Ez a webes felület viselkedését utánozza.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Alkalmazás Verzió';
 
   @override

@@ -900,6 +900,13 @@ class SDa extends S {
       'Vis alle gange i serverens tidszone. Dette efterligner webgrænsefladens opførsel.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Appversion';
 
   @override

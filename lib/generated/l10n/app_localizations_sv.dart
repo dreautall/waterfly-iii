@@ -899,6 +899,13 @@ class SSv extends S {
       'Visa alla tider i serverns tidszon. Detta härmar beteendet hos webbgränssnittet.';
 
   @override
+  String get settingsAccountsShowOnlyActive => 'Show only active accounts';
+
+  @override
+  String get settingsAccountsShowOnlyActiveHelp =>
+      'Hide inactive accounts in the accounts list.';
+
+  @override
   String get settingsVersion => 'Appversion';
 
   @override

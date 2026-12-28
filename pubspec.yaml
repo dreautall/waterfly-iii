@@ -33,7 +33,7 @@ dependencies:
   local_auth: ^3.0.3
   quick_actions: ^1.1.1
   image_picker: ^1.2.2
-  material_ui: 1.13.0
+  material_ui: 1.14.0
   # material.io
   dynamic_color: ^2.1.0
   material_color_utilities: ^0.13.0

@@ -58,7 +58,7 @@ dependencies:
   flutter_email_sender: ^11.2.0
   version: ^3.0.2
   stock: ^1.1.0
-  syncfusion_flutter_charts: ^35.1.43
+  syncfusion_flutter_charts: ^36.1.30
   flutter_timezone: ^5.0.0
   flutter_sharing_intent: ^3.1.1
   open_file: ^4.0.0
